@@ -21,18 +21,33 @@ export async function GET() {
       .maybeSingle();
     if (!membership?.case_id) return NextResponse.json({ app_mode: null, mode: null, message_delay_minutes: null, ai_moderation_level: null, case_id: null, messaging_window_start: null, messaging_window_end: null, quiet_hours_enabled: false });
 
-    const { data: caseRow, error } = await admin
+    const caseSelect =
+      "id, mode, app_mode, message_delay_minutes, ai_moderation_level, messaging_window_start, messaging_window_end, quiet_hours_enabled";
+    const fallbackSelect =
+      "id, mode, app_mode, message_delay_minutes, ai_moderation_level, messaging_window_start, messaging_window_end";
+    const primary = await admin
       .from("cases")
-      .select("id, mode, app_mode, message_delay_minutes, ai_moderation_level, messaging_window_start, messaging_window_end, quiet_hours_enabled")
+      .select(caseSelect)
       .eq("id", membership.case_id)
       .single();
+    let caseRow: Record<string, unknown> | null = (primary.data as Record<string, unknown> | null) ?? null;
+    let error = primary.error;
+    if (error && /quiet_hours_enabled/.test(error.message)) {
+      const fallback = await admin
+        .from("cases")
+        .select(fallbackSelect)
+        .eq("id", membership.case_id)
+        .single();
+      caseRow = (fallback.data as Record<string, unknown> | null) ?? null;
+      error = fallback.error;
+    }
     if (error || !caseRow) return NextResponse.json({ app_mode: null, mode: null, message_delay_minutes: null, ai_moderation_level: null, case_id: null, messaging_window_start: null, messaging_window_end: null, quiet_hours_enabled: false });
 
-    const row = caseRow as Record<string, unknown>;
+    const row = caseRow;
     const fmtTime = (v: unknown) => (typeof v === "string" ? v.slice(0, 5) : null); // "HH:mm"
     const modeVal = (row.mode as string) ?? (row.app_mode as string) ?? "partner";
     return NextResponse.json({
-      case_id: caseRow.id,
+      case_id: row.id,
       app_mode: modeVal,
       mode: modeVal,
       message_delay_minutes: Number(row.message_delay_minutes) ?? 0,
@@ -91,10 +106,19 @@ export async function PATCH(req: NextRequest) {
     if (body.quiet_hours_enabled !== undefined) updates.quiet_hours_enabled = !!body.quiet_hours_enabled;
     if (Object.keys(updates).length === 0) return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
 
-    const { error: updateErr } = await admin
+    let { error: updateErr } = await admin
       .from("cases")
       .update(updates)
       .eq("id", membership.case_id);
+    if (updateErr && /quiet_hours_enabled/.test(updateErr.message)) {
+      delete updates.quiet_hours_enabled;
+      if (Object.keys(updates).length === 0) return NextResponse.json({ ok: true });
+      const retry = await admin
+        .from("cases")
+        .update(updates)
+        .eq("id", membership.case_id);
+      updateErr = retry.error;
+    }
     if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 });
 
     return NextResponse.json({ ok: true });

@@ -56,12 +56,26 @@ function statusLabel(status: string): string {
 
 export function CommunicationChannels() {
   const [channel, setChannel] = useState<ChannelState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [senderEmail, setSenderEmail] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/communication-channels");
-    if (res.ok) setChannel(await res.json());
+    try {
+      const res = await fetch("/api/communication-channels");
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoadError(
+          (body as { error?: string }).error ??
+            "Communication channel settings could not be loaded. Refresh the page or try again."
+        );
+        return;
+      }
+      setChannel(body as ChannelState);
+      setLoadError(null);
+    } catch {
+      setLoadError("Communication channel settings could not be loaded. Refresh the page or try again.");
+    }
   }, []);
 
   useEffect(() => {
@@ -161,6 +175,14 @@ export function CommunicationChannels() {
 
   return (
     <div className="space-y-5">
+      {loadError ? (
+        <div className="space-y-2">
+          <p className="text-sm text-[#C3442D]">{loadError}</p>
+          <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void load()}>
+            Retry loading communication channels
+          </Button>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <Label className="text-xs font-medium text-foreground-secondary">Active communication method</Label>
         <p className="text-sm text-foreground">

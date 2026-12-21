@@ -366,7 +366,8 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   }
 
   const allSectionsOpen =
-    (showCommunication ? openChannels && openCommunication : true) &&
+    openChannels &&
+    (showCommunication ? openCommunication : true) &&
     openNotifications &&
     openSubscription &&
     openSage &&
@@ -515,16 +516,14 @@ export function SettingsContent({ profile }: SettingsContentProps) {
         </div>
       </CollapsibleCard>
 
-      {showCommunication && (
-        <CollapsibleCard
-          open={openChannels}
-          onToggle={() => setOpenChannels((o) => !o)}
-          title="Communication Channels"
-          subtitle="Active method, connected email, Civil Communicator, and notices"
-        >
-          <CommunicationChannels />
-        </CollapsibleCard>
-      )}
+      <CollapsibleCard
+        open={openChannels}
+        onToggle={() => setOpenChannels((o) => !o)}
+        title="Communication Channels"
+        subtitle="Active method, connected email, Civil Communicator, and notices"
+      >
+        <CommunicationChannels />
+      </CollapsibleCard>
 
       {showCommunication && (
         <CollapsibleCard

@@ -12,6 +12,8 @@ import {
 import {
   buildProposalSendRequest,
   isAttachmentBlock,
+  isSendableMessageProposal,
+  outgoingPrimaryAction,
   proposalMessageText,
   routeApprovals,
   type ProposalSendRequest,
@@ -29,7 +31,6 @@ import {
 import type { SageItem, SageProposal } from "./proposal-types";
 import { isSupersededProposal } from "@/lib/sage/proposal-lifecycle";
 import {
-  canRetryOutgoing,
   civilCommunicatorReviewLabel,
   outgoingLifecycle,
   outgoingMessageCaption,
@@ -343,10 +344,10 @@ export function ProposalCardList({
           const rowBusy = busyKey === `${itemId}:${idx}` || itemBusy;
           const formPending =
             isFormExecuteProposal(p.type) && !done && !waived && !blocked;
-          const sendable = p.type === "reply_coparent" && (outgoing === "draft" || outgoing === "approved" || outgoing === "send_failed");
+          const sendable = isSendableMessageProposal(p);
+          const replyNotReady = p.type === "reply_coparent" && !sendable && !done;
           const showUndo = canUndo(p) && !formPending && outgoing !== "sent";
           const showUndoOnly = showUndo && !sendable;
-          const retrySend = p.type === "reply_coparent" && canRetryOutgoing(p);
           // A message on a surface that cannot run the review is shown, never approved or sent from here.
           const heldMessage = p.type === "reply_coparent" && !reviewSends && !done;
           const originLabel =
@@ -398,17 +399,17 @@ export function ProposalCardList({
                   type="checkbox"
                   className="mt-1 h-4 w-4 shrink-0 rounded border-[#C5D0C0] accent-[#7B9E87]"
                   checked={isChecked}
-                  disabled={rowBusy}
+                  disabled={rowBusy || replyNotReady}
                   onChange={() => onToggleSelected?.(idx)}
                   aria-label={`Select: ${proposalTypeLabel(p.type, p)}`}
                 />
               ) : (
                 <div className="flex shrink-0 items-start gap-1">
-                  {cardSend?.index === idx && cardSend.needsEditChoice ? null : (
+                  {cardSend?.index === idx && cardSend.needsEditChoice || replyNotReady ? null : (
                     <button
                       type="button"
-                      title={sendable ? "Send" : "Agree"}
-                      aria-label={sendable ? "Send message" : "Agree"}
+                      title={sendable ? outgoingPrimaryAction(p) : "Agree"}
+                      aria-label={sendable ? outgoingPrimaryAction(p) : "Agree"}
                       disabled={
                         rowBusy ||
                         (showDate && !(dates[dKey] ?? "").trim()) ||
@@ -425,11 +426,7 @@ export function ProposalCardList({
                       {sendable
                         ? cardSend?.index === idx && cardSend.sending
                           ? "Sending…"
-                          : retrySend
-                            ? "Retry send"
-                            : outgoing === "approved"
-                              ? "Send"
-                              : "Send"
+                          : outgoingPrimaryAction(p)
                         : "✓"}
                     </button>
                   )}
@@ -555,6 +552,22 @@ export function ProposalCardList({
                   <p className="text-[11px] leading-snug text-foreground-secondary break-words">
                     From: {p.sending_channel || "Communication channel"}
                     {p.sending_address ? ` · ${p.sending_address}` : ""}
+                  </p>
+                ) : null}
+                {p.type === "reply_coparent" && !done && !historical && (p.recipient_unresolved || !(p.recipient_email ?? "").trim()) ? (
+                  <p
+                    className="text-[11px] leading-snug text-[#8A6A2F]"
+                    data-testid="outgoing-recipient-clarification"
+                  >
+                    {(p.recipient_clarification ?? "").trim() || "Who should receive this message?"}
+                  </p>
+                ) : null}
+                {p.type === "reply_coparent" && !done && !historical && (p.channel_error ?? "").trim() ? (
+                  <p
+                    className="text-[11px] leading-snug text-[#C7524A]"
+                    data-testid="outgoing-channel-error"
+                  >
+                    {p.channel_error}
                   </p>
                 ) : null}
                 {p.type === "reply_coparent" && sentMessage && sentAt ? (

@@ -591,6 +591,26 @@ export async function GET(request: NextRequest) {
     const membership = activeCase.caseId ? { case_id: activeCase.caseId, role: activeCase.role } : null;
 
     const caseId = activeCase.caseId;
+    let children: { id: string; first_name: string }[] = [];
+    if (caseId) {
+      const { data: childrenData } = await admin
+        .from("children")
+        .select("id, first_name")
+        .eq("case_id", caseId)
+        .order("first_name");
+      children = ((childrenData ?? []) as { id: string; first_name: string }[]).map(
+        (c) => ({ id: c.id, first_name: c.first_name })
+      );
+    }
+
+    await applyStoredIntake(admin, {
+      userId: user.id,
+      userEmail: user.email,
+      caseId,
+      viewerRole: (membership as { role?: string | null } | null)?.role ?? null,
+      messages,
+    });
+
     if (caseId) {
       const fillItem = async (item: unknown) => {
         if (!item || typeof item !== "object") return item;
@@ -622,31 +642,10 @@ export async function GET(request: NextRequest) {
         });
         return { ...record, plan: record.plan ? { ...record.plan, proposals: next } : record.plan };
       };
-      for (const [id, item] of itemsById) itemsById.set(id, await fillItem(item));
-      for (const [id, item] of itemsBySourceId) itemsBySourceId.set(id, await fillItem(item));
       for (const message of messages) {
         if (message.sage_item) message.sage_item = await fillItem(message.sage_item);
       }
     }
-    let children: { id: string; first_name: string }[] = [];
-    if (caseId) {
-      const { data: childrenData } = await admin
-        .from("children")
-        .select("id, first_name")
-        .eq("case_id", caseId)
-        .order("first_name");
-      children = ((childrenData ?? []) as { id: string; first_name: string }[]).map(
-        (c) => ({ id: c.id, first_name: c.first_name })
-      );
-    }
-
-    await applyStoredIntake(admin, {
-      userId: user.id,
-      userEmail: user.email,
-      caseId,
-      viewerRole: (membership as { role?: string | null } | null)?.role ?? null,
-      messages,
-    });
 
     return NextResponse.json({ messages, case_id: caseId, children });
   } catch (e) {
@@ -1371,6 +1370,12 @@ export async function POST(request: NextRequest) {
                 ?.task_id ??
               taskDecision.taskId ??
               crypto.randomUUID();
+            const identifiedPlan = withProposalIds(result.plan);
+            const preparedProposals = await prepareOutgoingProposals(admin, {
+              caseId,
+              senderId: user.id,
+              proposals: (identifiedPlan.proposals ?? []) as { type?: string; recipient_email?: string | null }[],
+            });
             const { data: itemRow, error: insertItemError } = await admin
               .from("sage_items")
               .insert({
@@ -1396,7 +1401,7 @@ export async function POST(request: NextRequest) {
                     : {}),
                 },
                 child_ids: result.child_ids,
-                plan: { ...withProposalIds(result.plan), task_id: taskId },
+                plan: { ...identifiedPlan, proposals: preparedProposals, task_id: taskId },
                 status: "pending",
               })
               .select(SAGE_ITEM_SELECT)

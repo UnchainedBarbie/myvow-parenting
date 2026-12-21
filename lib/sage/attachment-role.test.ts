@@ -54,7 +54,7 @@ async function main() {
     "Pediatrician listing.xlsx"
   );
   assert.equal(send.kind, "message");
-  assert.match(send.reply, /Nothing is sent until you choose Send/);
+  assert.match(send.reply, /Nothing is sent until you choose Approve & Send/);
   assert.equal(send.result?.plan.proposals.some((proposal) => proposal.type === "log_document"), false);
   const message = send.result?.plan.proposals.find((proposal) => proposal.type === "reply_coparent");
   assert.equal(message?.requires_approval, true);

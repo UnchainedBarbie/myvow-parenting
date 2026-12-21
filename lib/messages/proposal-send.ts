@@ -29,8 +29,8 @@ type MessageProposal = {
   recipient_email?: string | null;
   recipient_unresolved?: boolean | null;
   channel_error?: string | null;
-  executed?: boolean;
-  approved?: boolean;
+  executed?: boolean | null;
+  approved?: boolean | null;
   result_message_id?: string | null;
   delivery_status?: string | null;
   delivered_at?: string | null;

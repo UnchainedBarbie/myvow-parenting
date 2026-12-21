@@ -320,9 +320,9 @@ async function main() {
       },
     ];
     const withReview = routeApprovals([0, 1, 2, 3], proposals, true);
-    assert.deepEqual(withReview.review, [0, 2]);
+    assert.deepEqual(withReview.review, [0]);
     assert.deepEqual(withReview.direct, [1]);
-    assert.deepEqual(withReview.held, [3]);
+    assert.deepEqual(withReview.held, [2, 3], "an unresolved recipient is not sent");
 
     const withoutReview = routeApprovals([0, 1, 2, 3], proposals, false);
     assert.deepEqual(withoutReview.review, []);

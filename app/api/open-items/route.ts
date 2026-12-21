@@ -15,6 +15,7 @@ import {
   type SentReplyLink,
 } from "@/lib/sage/proposal-resolution";
 import { dismissStaleIntakeProposals } from "@/lib/sage/apply-intake-correction";
+import { prepareOutgoingProposals } from "@/lib/messages/reply-recipient";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -95,6 +96,18 @@ export async function GET() {
 
     const sessionByItem = await sessionsForItems(admin, user.id, relevant);
     const chatHrefByItem = await chatHrefsForItems(admin, user.id, caseId, relevant);
+    for (const row of relevant) {
+      const proposals = Array.isArray(row.plan?.proposals) ? row.plan.proposals : [];
+      if (proposals.length === 0) continue;
+      const destination = chatHrefByItem.get(row.id);
+      const next = await prepareOutgoingProposals(admin, {
+        caseId,
+        senderId: user.id,
+        conversationId: destination?.conversationId ?? null,
+        proposals: proposals as { type?: string; recipient_email?: string | null }[],
+      });
+      row.plan = row.plan ? { ...row.plan, proposals: next } : row.plan;
+    }
     const byId = new Map(items.map((row) => [row.id, row]));
 
     const { data: childrenData, error: childrenError } = await admin

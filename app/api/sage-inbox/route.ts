@@ -131,6 +131,34 @@ type PlanProposal = {
   date?: string | null;
 };
 
+async function planForClient(
+  admin: ReturnType<typeof getServiceRoleClient>,
+  userId: string,
+  row: { case_id?: string | null; source_type?: string | null; source_id?: string | null },
+  plan: SagePlan
+): Promise<SagePlan> {
+  const caseId = (row.case_id ?? "").trim();
+  const proposals = Array.isArray(plan.proposals) ? plan.proposals : [];
+  if (!caseId || proposals.length === 0) return plan;
+  let conversationId: string | null = null;
+  if (row.source_type === "message" && row.source_id) {
+    const { data: sourceMessage } = await admin
+      .from("messages")
+      .select("conversation_id")
+      .eq("id", row.source_id)
+      .maybeSingle();
+    conversationId =
+      ((sourceMessage as { conversation_id?: string | null } | null)?.conversation_id ?? "").trim() || null;
+  }
+  const next = await prepareOutgoingProposals(admin, {
+    caseId,
+    senderId: userId,
+    conversationId,
+    proposals,
+  });
+  return { ...plan, proposals: next };
+}
+
 type SagePlan = {
   status?: string;
   proposals?: PlanProposal[];
@@ -501,7 +529,10 @@ export async function POST(req: NextRequest) {
           { status: 500 }
         );
       }
-      return NextResponse.json({ success: true, plan: updatedPlan });
+      return NextResponse.json({
+        success: true,
+        plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, updatedPlan),
+      });
     }
 
     if (action === "save_failed") {
@@ -564,7 +595,10 @@ export async function POST(req: NextRequest) {
           { status: 500 }
         );
       }
-      return NextResponse.json({ success: true, plan: updatedPlan });
+      return NextResponse.json({
+        success: true,
+        plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, updatedPlan),
+      });
     }
 
     if (action === "execute") {
@@ -690,11 +724,14 @@ export async function POST(req: NextRequest) {
         });
         return NextResponse.json({
           success: true,
-          plan: updatedPlan,
+          plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, updatedPlan),
           ...(confirmation ? { sage_messages: [confirmation] } : {}),
         });
       }
-      return NextResponse.json({ success: true, plan: updatedPlan });
+      return NextResponse.json({
+        success: true,
+        plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, updatedPlan),
+      });
     }
 
     const indexes = Array.isArray(body?.proposal_indexes)
@@ -1256,7 +1293,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      plan: updatedPlan,
+      plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, updatedPlan),
       ...(sageMessages[0] ? { sage_message: sageMessages[0] } : {}),
       ...(sageMessages.length > 0 ? { sage_messages: sageMessages } : {}),
     });

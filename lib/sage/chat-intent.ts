@@ -699,7 +699,7 @@ export function messageDraftTurn(opts: {
   const kept = (opts.keep ?? []).filter((item) => item.type !== "reply_coparent" && item.type !== "note_only");
   const proposals = [...kept, messageCard];
   const hasCalendar = proposals.some((item) => item.type === "calendar_update");
-  const approval = "Nothing is sent until you review it and choose Send.";
+  const approval = "Nothing is sent until you review it and choose Approve & Send.";
   const unverifiedNote = opts.unverified ? " I could not verify that this draft matches what you asked." : "";
   const reply = hasCalendar
     ? `I prepared a calendar event and a separate message to ${YOUR_CO_PARENT}. Each one needs your approval.${unverifiedNote}`
@@ -1486,7 +1486,7 @@ export function routeChatIntent(input: RouteChatIntentInput): RoutedTurn {
   } else if (hasCalendar && hasMessage && recipient?.recipient_name) {
     reply = `I prepared a calendar event and a separate message to ${YOUR_CO_PARENT}. Each one needs your approval.`;
   } else if (hasMessage && recipient?.recipient_name) {
-    reply = `Here is your message to ${YOUR_CO_PARENT}. Nothing is sent until you choose Send.`;
+    reply = `Here is your message to ${YOUR_CO_PARENT}. Nothing is sent until you choose Approve & Send.`;
   } else if (hasCalendar) {
     reply = "I can add that to the calendar.";
     if (!hasMessage && coparents.length === 1 && transitionEvent(message) && notify.kind === "none") {

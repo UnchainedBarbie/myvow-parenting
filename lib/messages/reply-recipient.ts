@@ -19,6 +19,7 @@ export type OutgoingProposalFields = {
   sending_channel?: string | null;
   sending_address?: string | null;
   channel_error?: string | null;
+  draft?: string | null;
   approved?: boolean | null;
   executed?: boolean | null;
   result_message_id?: string | null;
@@ -129,7 +130,7 @@ export async function prepareOutgoingProposals<T extends OutgoingProposalFields>
     conversationId?: string | null;
     proposals: T[];
   }
-): Promise<T[]> {
+): Promise<(T & OutgoingProposalFields)[]> {
   const hasReply = input.proposals.some((proposal) => proposal.type === "reply_coparent");
   if (!hasReply) return input.proposals;
 
@@ -176,7 +177,7 @@ export async function prepareOutgoingProposals<T extends OutgoingProposalFields>
         next.channel_error = null;
       }
     }
-    return next;
+    return next as T & OutgoingProposalFields;
   });
 }
 
@@ -189,6 +190,6 @@ export async function fillPlanReplyRecipients<T extends OutgoingProposalFields>(
     conversationId?: string | null;
     proposals: T[];
   }
-): Promise<T[]> {
+): Promise<(T & OutgoingProposalFields)[]> {
   return prepareOutgoingProposals(admin, input);
 }

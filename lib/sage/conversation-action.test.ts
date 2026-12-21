@@ -319,7 +319,7 @@ async function main() {
     assert.match(card.draft ?? "", /vaccin/i);
     assert.match(card.draft ?? "", /in writing|clarify/i);
     assert.doesNotMatch(card.draft ?? "", /refuses|will not consider/i);
-    assert.match(result.reply, /Nothing is sent until you review it and choose Send/i);
+    assert.match(result.reply, /Nothing is sent until you review it and choose Approve & Send/i);
     assert.equal(spoken.frames.length, 1, "the earlier conversation reached the interpreter");
     const parentLines = spoken.frames[0].facts.filter((fact) => fact.speaker === "parent").map((fact) => fact.text);
     assert.ok(parentLines.some((line) => /have not agreed on a new pediatrician/i.test(line)));
@@ -361,7 +361,7 @@ async function main() {
       assert.match(card.draft ?? "", /vaccin/i);
       assert.equal(card.requires_approval, true);
       assert.equal("executed" in card, false);
-      assert.match(result.reply, /Nothing is sent until you review it and choose Send/i);
+      assert.match(result.reply, /Nothing is sent until you review it and choose Approve & Send/i);
       assert.equal(spoken.frames[0].requestText, phrasing);
     }
   }

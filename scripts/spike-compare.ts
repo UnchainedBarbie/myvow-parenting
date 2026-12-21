@@ -474,7 +474,7 @@ function oneDraftExisting(): ExistingSession {
     items: [seedMessage("item-live", CONSENT)],
     turns: [
       { role: "parent", text: DRAFT },
-      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Approve & Send." },
     ],
   };
 }
@@ -504,7 +504,7 @@ function oneDraftSpike(): SpikeSession {
   return {
     turns: [
       { role: "parent", text: DRAFT },
-      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Approve & Send." },
     ],
     drafts: [{ id: "d1", body: CONSENT }],
     objective: { question: CONSENT, outcome: CONSENT_OBJECTIVE.outcome },
@@ -525,9 +525,9 @@ function twoDraftExisting(): ExistingSession {
     ],
     turns: [
       { role: "parent", text: DRAFT },
-      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Approve & Send." },
       { role: "parent", text: FUNDRAISER },
-      { role: "sage", text: "Here is a second message. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is a second message. Nothing is sent until you review it and choose Approve & Send." },
     ],
   };
 }
@@ -572,9 +572,9 @@ function twoDraftSpike(): SpikeSession {
   return {
     turns: [
       { role: "parent", text: DRAFT },
-      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is your message to your co-parent. Nothing is sent until you review it and choose Approve & Send." },
       { role: "parent", text: FUNDRAISER },
-      { role: "sage", text: "Here is a second message. Nothing is sent until you review it and choose Send." },
+      { role: "sage", text: "Here is a second message. Nothing is sent until you review it and choose Approve & Send." },
     ],
     drafts: [
       { id: "d1", body: CONSENT },

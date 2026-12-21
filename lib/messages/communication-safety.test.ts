@@ -25,6 +25,7 @@ import {
   buildProposalSendRequest,
   isAttachmentBlock,
   isSendableMessageProposal,
+  outgoingPrimaryAction,
   proposalMessageText,
   sendRequestFields,
 } from "@/lib/messages/proposal-send";
@@ -268,7 +269,20 @@ async function main() {
     assert.equal(proposalMessageText({ revised_text: "  Revised ", draft: "Draft" }), "Revised");
     assert.equal(proposalMessageText({ revised_text: " ", draft: " Draft " }), "Draft");
     assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "a@example.com" }), true);
-    assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "" }), true);
+    assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "" }), false);
+    assert.equal(
+      isSendableMessageProposal({
+        type: "reply_coparent",
+        recipient_email: "a@example.com",
+        channel_error: "Gmail is disconnected.",
+      }),
+      false
+    );
+    assert.equal(outgoingPrimaryAction({ type: "reply_coparent", recipient_email: "a@example.com" }), "Approve & Send");
+    assert.equal(
+      outgoingPrimaryAction({ type: "reply_coparent", recipient_email: "a@example.com", approved: true }),
+      "Send"
+    );
     assert.equal(
       isSendableMessageProposal({
         type: "reply_coparent",
@@ -282,6 +296,7 @@ async function main() {
     assert.equal(
       isSendableMessageProposal({
         type: "reply_coparent",
+        recipient_email: "a@example.com",
         approved: true,
         result_message_id: "msg-1",
         delivery_status: "send_failed",
@@ -772,6 +787,17 @@ async function main() {
     const sageRoute = readFileSync(join(root, "app/api/sage-inbox/route.ts"), "utf8");
     assert.match(sageRoute, /reviewGate\(/);
     assert.match(sageRoute, /deliverParentMessage\(/);
+    assert.match(sageRoute, /prepareOutgoingProposals\(/);
+    assert.match(sageRoute, /resolveSendingChannel\(/);
+    assert.match(sageRoute, /RECIPIENT_CLARIFICATION/);
+    const sageInboxGet = sageRoute.slice(0, sageRoute.indexOf("export async function POST"));
+    assert.doesNotMatch(sageInboxGet, /deliverParentMessage\(/);
+    const cronFiles = files.filter((file) => /[\\/]cron[\\/]|background-sync|gmail[\\/]sync/.test(file));
+    for (const file of cronFiles) {
+      assert.doesNotMatch(readFileSync(file, "utf8"), /deliverParentMessage\(/, `${file} must not transmit approved messages`);
+    }
+    const cardList = readFileSync(join(root, "components/sage/proposal-card-list.tsx"), "utf8");
+    assert.match(cardList, /Approve & Send|outgoingPrimaryAction/);
     // Only the shared delivery function and the Messages route create outgoing co-parent rows.
     const inserters = files.filter((file) => /direction:\s*"outgoing"/.test(readFileSync(file, "utf8")) && /\.insert\(/.test(readFileSync(file, "utf8")));
     for (const file of inserters) {

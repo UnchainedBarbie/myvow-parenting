@@ -269,7 +269,7 @@ async function main() {
   });
   const consentCard = messageCard(drafted);
   assert.equal(consentCard?.draft, CONSENT);
-  assert.match(drafted.reply, /Nothing is sent until you review it and choose Send/);
+  assert.match(drafted.reply, /Nothing is sent until you review it and choose Approve & Send/);
   assert.doesNotMatch(drafted.reply, /which message|separate message|will not guess|could not verify/i);
   assert.doesNotMatch(consentCard?.draft ?? "", /decision-maker process|could not verify/i);
   assertHeld(consentCard);
@@ -424,7 +424,7 @@ async function main() {
   assert.match(rejectedCard?.draft ?? "", /He should admit/i);
   assert.equal(rejected.clearMessageObjective, null);
   assert.doesNotMatch(rejected.reply, /What should the message ask\?/);
-  assert.match(rejected.reply, /Nothing is sent until you review it and choose Send/);
+  assert.match(rejected.reply, /Nothing is sent until you review it and choose Approve & Send/);
 
   reviews = 0;
   drafts = 0;
@@ -455,7 +455,7 @@ async function main() {
   assert.equal(unverifiedCard?.draft, CONSENT);
   assert.doesNotMatch(unverifiedCard?.draft ?? "", /could not verify/i);
   assert.equal(unverifiedCard?.validation_status, "unverified");
-  assert.match(unverified.reply, /Nothing is sent until you review it and choose Send/);
+  assert.match(unverified.reply, /Nothing is sent until you review it and choose Approve & Send/);
   assert.match(unverified.reply, /could not verify that this draft matches what you asked/i);
   assertHeld(unverifiedCard);
 

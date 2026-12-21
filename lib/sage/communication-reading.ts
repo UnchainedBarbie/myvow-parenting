@@ -304,7 +304,7 @@ function emptyReply(option: string): boolean {
  * What Sage tells the recipient on arrival. It covers what the sender says, what the sender asks,
  * which decisions are open, how the attachment relates, and one usable reply.
  * It never quotes the attachment.
- * The sender's unsent draft already says nothing is sent until they choose Send. This view is a
+ * The sender's unsent draft already says nothing is sent until they choose Approve & Send. This view is a
  * message that was delivered, so that line is not repeated here.
  */
 export function composeBriefing(reading: CommunicationReading, ctx: IncomingContext): string {

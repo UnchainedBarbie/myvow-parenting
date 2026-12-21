@@ -563,7 +563,7 @@ async function directedAttachmentResult(
   const reply = message?.recipient_name
     ? saved
       ? `I prepared a message to ${YOUR_CO_PARENT} with ${fileName} attached, and a separate save in Documents. Nothing is sent or filed until you approve each one.`
-      : `Here is your message to ${YOUR_CO_PARENT} with ${fileName} attached. Nothing is sent until you choose Send.`
+      : `Here is your message to ${YOUR_CO_PARENT} with ${fileName} attached. Nothing is sent until you choose Approve & Send.`
     : proposals.find((proposal) => proposal.type === "ask_clarification")?.draft ??
       "Who should I send that to?";
   const observation = buildObservationFromChat(opts.caption.trim() || reply, { id: opts.sourceId });

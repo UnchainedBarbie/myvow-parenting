@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { loadOriginalSourceFilesForMessages } from "@/lib/evidence/source-files";
 import { loadCommunicationFiles, loadCommunicationRecord } from "@/lib/record/load-communication-record";
 import { communicationCsv, verificationPayload } from "@/lib/reports/communication-record";
 import { assembleCommunicationPdf } from "@/lib/reports/communication-record-assemble";
@@ -67,7 +68,9 @@ export async function GET(request: Request) {
       });
     }
 
-    const files = includeAttachments ? await loadCommunicationFiles(admin, loaded.model) : [];
+    const documentFiles = includeAttachments ? await loadCommunicationFiles(admin, loaded.model) : [];
+    const originalFiles = await loadOriginalSourceFilesForMessages(admin, loaded.model.rows);
+    const files = [...documentFiles, ...originalFiles];
     const payload = verificationPayload(loaded.model, layout, includeAttachments);
     const build =
       layout === "transcript"

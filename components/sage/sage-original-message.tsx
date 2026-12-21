@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SageMessageAttachments } from "@/components/sage/sage-message-attachments";
+import { MessageEvidenceBar } from "@/components/messages/message-evidence-bar";
 
 type OriginalPayload = {
   unavailable?: boolean;
@@ -179,25 +180,18 @@ export function SageOriginalMessage({
                   <div className="whitespace-pre-wrap break-words border-t border-[#E8E4DC] pt-3">
                     {payload?.body?.trim() ? payload.body : "This message has no text."}
                   </div>
+                  <p className="border-t border-[#E8E4DC] pt-3 text-[11px] text-foreground-secondary">
+                    Stored message text. This is not the original email file.
+                  </p>
                   {files.length > 0 ? (
                     <div className="border-t border-[#E8E4DC] pt-3">
                       <SageMessageAttachments files={files} />
                     </div>
                   ) : null}
-                  {payload?.originalEmailAvailable && payload.originalEmailHref ? (
-                    <div className="border-t border-[#E8E4DC] pt-3">
-                      <a
-                        href={payload.originalEmailHref}
-                        className="text-[12px] text-[#5B7A52] hover:underline"
-                      >
-                        Download original email
-                      </a>
-                    </div>
-                  ) : payload?.sourceStatus ? (
-                    <p className="border-t border-[#E8E4DC] pt-3 text-[12px] text-foreground-secondary">
-                      Source evidence: {payload.sourceStatus.replace(/_/g, " ")}
-                    </p>
-                  ) : null}
+                  <MessageEvidenceBar
+                    messageId={messageId}
+                    direction={own || payload?.ownMessage ? "outgoing" : "incoming"}
+                  />
                 </div>
               )}
             </div>

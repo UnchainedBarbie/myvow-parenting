@@ -303,17 +303,23 @@ export function evidenceLines(
   row: CommunicationRow,
   planned: Map<string, EvidenceRef[]> | null
 ): { text: string; targetPage: number | null }[] {
-  if (row.attachments.length === 0) return [{ text: "No attachment", targetPage: null }];
+  const plannedLines: { text: string; targetPage: number | null }[] = planned
+    ? (planned.get(row.number) ?? []).map((ref) => ({
+        text: ref.label,
+        targetPage: ref.page > 0 ? ref.page : null,
+      }))
+    : [];
+  if (row.attachments.length === 0) {
+    if (plannedLines.length > 0) return plannedLines;
+    return [{ text: "No attachment", targetPage: null }];
+  }
   if (!planned) {
     return row.attachments.map((attachment) => ({
       text: `${attachmentDocumentLabel(attachment.documentNumber)}\nAttachments excluded from this export`,
       targetPage: null,
     }));
   }
-  const lines: { text: string; targetPage: number | null }[] = (planned.get(row.number) ?? []).map((ref) => ({
-    text: ref.label,
-    targetPage: ref.page > 0 ? ref.page : null,
-  }));
+  const lines = [...plannedLines];
   for (const attachment of row.attachments) {
     if (attachment.authorized) continue;
     lines.push({

@@ -300,16 +300,22 @@ function renderMessages(
             {evidenceByMessage.get(entry.message.id)?.originalEmail ? (
               <p className="files">
                 <a href={`/api/evidence/messages/${entry.message.id}/original-email?download=1`}>
-                  Download original email
+                  Download Original Email (.eml)
                 </a>
               </p>
-            ) : null}
-            {evidenceByMessage.get(entry.message.id)?.approvedSnapshot ? (
-              <p className="files">
-                <a href={`/api/evidence/messages/${entry.message.id}/approved-snapshot?download=1`}>
-                  Download approved snapshot
-                </a>
-              </p>
+            ) : (
+              <p className="files">Original email unavailable</p>
+            )}
+            {entry.message.direction === "outgoing" ? (
+              evidenceByMessage.get(entry.message.id)?.approvedSnapshot ? (
+                <p className="files">
+                  <a href={`/api/evidence/messages/${entry.message.id}/approved-snapshot?download=1`}>
+                    Download Approved Snapshot
+                  </a>
+                </p>
+              ) : (
+                <p className="files">Approved snapshot unavailable</p>
+              )
             ) : null}
             {files.length > 0 ? (
               <p className="files">

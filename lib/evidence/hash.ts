@@ -12,3 +12,17 @@ export function isPendingHash(value: string | null | undefined): boolean {
 export function isSha256Hex(value: string | null | undefined): boolean {
   return /^[0-9a-f]{64}$/.test((value ?? "").trim().toLowerCase());
 }
+
+export function evidenceHashMatches(
+  bytes: Buffer,
+  storedSha256: string | null | undefined
+):
+  | { matches: true; sha256: string }
+  | { matches: false; sha256: string; stored: string }
+  | { matches: true; sha256: string; unverified: true } {
+  const sha256 = sha256Hex(bytes);
+  const stored = (storedSha256 ?? "").trim().toLowerCase();
+  if (!isSha256Hex(stored)) return { matches: true, sha256, unverified: true };
+  if (sha256 !== stored) return { matches: false, sha256, stored };
+  return { matches: true, sha256 };
+}

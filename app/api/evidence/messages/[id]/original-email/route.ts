@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaseParent } from "@/lib/auth/case-parent";
+import { evidenceHashMatches } from "@/lib/evidence/hash";
 import { EVIDENCE_BUCKET, loadCapturedOriginal } from "@/lib/evidence/store";
 
 export async function GET(
@@ -35,11 +36,18 @@ export async function GET(
       return NextResponse.json({ error: "The original email could not be downloaded." }, { status: 404 });
     }
     const bytes = Buffer.from(await file.data.arrayBuffer());
-    return new NextResponse(bytes, {
+    const checked = evidenceHashMatches(bytes, original.sha256);
+    if (!checked.matches) {
+      return NextResponse.json(
+        { error: "The stored original does not match its recorded SHA-256 hash." },
+        { status: 409 }
+      );
+    }
+    return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "message/rfc822",
         "Content-Disposition": `attachment; filename="${params.id}-original.eml"`,
-        "X-Evidence-SHA256": original.sha256 ?? "",
+        "X-Evidence-SHA256": checked.sha256,
         "X-Evidence-Kind": "original_email",
       },
     });

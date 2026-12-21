@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { MessageEvidenceBar } from "@/components/messages/message-evidence-bar";
 
 export type MessageRow = {
   id: string;
@@ -84,18 +85,16 @@ export function MessageBubble({
           )}
         </div>
         <div className="flex items-center gap-2">
-          {message.original_content !== (message.ai_rewritten_content ?? "") && (
-            <button
-              type="button"
-              onClick={() => setShowOriginal(!showOriginal)}
-              className="inline-flex items-center gap-1 text-[11px] text-[#5B7A52] hover:underline"
-            >
-              <span role="img" aria-label="View stored message">
-                👁️
-              </span>
-              <span>{showOriginal ? "Hide stored message" : "View stored message"}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowOriginal(!showOriginal)}
+            className="inline-flex items-center gap-1 text-[11px] text-[#5B7A52] hover:underline"
+          >
+            <span role="img" aria-label="View stored message">
+              👁️
+            </span>
+            <span>{showOriginal ? "Hide stored message" : "View stored message"}</span>
+          </button>
         </div>
       </div>
       {showOriginal && (
@@ -108,6 +107,7 @@ export function MessageBubble({
             Stored message text
           </div>
           <div className="whitespace-pre-wrap">{message.original_content}</div>
+          <MessageEvidenceBar messageId={message.id} direction={message.direction} />
         </div>
       )}
       <time className="block text-[10px] text-[#8A8A8A]">

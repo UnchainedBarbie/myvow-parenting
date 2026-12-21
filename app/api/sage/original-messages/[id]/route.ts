@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { documentPreviewNote } from "@/lib/documents-files";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { loadCapturedOriginal } from "@/lib/evidence/store";
 import { loadOwnerMailboxes } from "@/lib/messages/owner-mailboxes";
 import { senderIsAccountOwner } from "@/lib/sage/intake-facts";
 import {
@@ -203,6 +204,10 @@ export async function GET(
       ownerEmails,
     });
 
+    const originalEmail = message.case_id
+      ? await loadCapturedOriginal(admin, { caseId: message.case_id, messageId: message.id })
+      : { available: false as const, sourceStatus: "source_unavailable" as const };
+
     return NextResponse.json({
       unavailable: false,
       ownMessage,
@@ -214,6 +219,11 @@ export async function GET(
       subject,
       body: safeOriginalBody((message.original_content as string | null) ?? ""),
       attachments,
+      sourceStatus: originalEmail.sourceStatus,
+      originalEmailAvailable: originalEmail.available === true,
+      originalEmailHref: originalEmail.available
+        ? `/api/evidence/messages/${encodeURIComponent(message.id)}/original-email?download=1`
+        : null,
     });
   } catch (error) {
     return NextResponse.json(

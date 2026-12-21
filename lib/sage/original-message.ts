@@ -21,8 +21,8 @@ export function isMessageId(value: string | null | undefined): boolean {
 
 /** One link per stored message. A single message stays unlabeled; several are numbered. */
 export function originalActionLabel(index: number, count: number): string {
-  if (count > 1) return `View stored message ${index + 1}`;
-  return "View stored message";
+  if (count > 1) return `View Original ${index + 1}`;
+  return "View Original";
 }
 
 /**

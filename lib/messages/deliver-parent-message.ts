@@ -23,6 +23,7 @@ import {
   type AttachmentIntent,
   type AttachmentOutcome,
 } from "@/lib/messages/send-safety";
+import type { AttachmentNotice } from "@/lib/messages/inbound-attachment";
 import { ensureConversationSession, processInboundMessageForSage } from "@/lib/sage/process-inbox-item";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
@@ -300,7 +301,13 @@ export type AnnounceResult = {
  */
 async function ensureIncomingNotice(
   admin: Admin,
-  input: { caseId: string; messageId: string; recipientUserId: string; senderName: string }
+  input: {
+    caseId: string;
+    messageId: string;
+    recipientUserId: string;
+    senderName: string;
+    emailNotice?: boolean;
+  }
 ): Promise<{ notified: boolean; created: boolean }> {
   const pattern = messageRefPattern(input.messageId);
   if (!pattern) return { notified: false, created: false };
@@ -324,21 +331,23 @@ async function ensureIncomingNotice(
       priority: "normal",
     });
     if (!inserted.error) {
-      try {
-        const { data: recipient } = await admin
-          .from("users")
-          .select("email")
-          .eq("id", input.recipientUserId)
-          .maybeSingle();
-        const email = ((recipient as { email?: string | null } | null)?.email ?? "").trim();
-        if (email) {
-          const { incomingEmailNoticeEnabled } = await import("@/lib/communication/preferences");
-          if (await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId)) {
-            await sendNeutralMessageNotice({ to: email });
+      if (input.emailNotice !== false) {
+        try {
+          const { data: recipient } = await admin
+            .from("users")
+            .select("email")
+            .eq("id", input.recipientUserId)
+            .maybeSingle();
+          const email = ((recipient as { email?: string | null } | null)?.email ?? "").trim();
+          if (email) {
+            const { incomingEmailNoticeEnabled } = await import("@/lib/communication/preferences");
+            if (await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId)) {
+              await sendNeutralMessageNotice({ to: email });
+            }
           }
+        } catch (noticeError) {
+          console.error("[deliver-parent-message] neutral email:", noticeError);
         }
-      } catch (noticeError) {
-        console.error("[deliver-parent-message] neutral email:", noticeError);
       }
       return { notified: true, created: true };
     }
@@ -368,6 +377,9 @@ export async function announceIncomingMessage(
     runInBackground?: (task: Promise<unknown>) => void;
     /** Test seam for the Sage reading. */
     readMessage?: typeof processInboundMessageForSage;
+    failedAttachments?: AttachmentNotice[];
+    /** Defaults to true. Repair paths can keep the in-app notice without sending email. */
+    emailNotice?: boolean;
   }
 ): Promise<AnnounceResult> {
   const notice = await ensureIncomingNotice(admin, input);
@@ -380,7 +392,7 @@ export async function announceIncomingMessage(
   const read = input.readMessage ?? processInboundMessageForSage;
   const task = (async () => {
     try {
-      await read(input.messageId, [], { recipientUserId: input.recipientUserId });
+      await read(input.messageId, input.failedAttachments ?? [], { recipientUserId: input.recipientUserId });
     } catch (readError) {
       console.error("[deliver-parent-message] sage reading:", readError);
     }

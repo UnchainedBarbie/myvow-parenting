@@ -96,7 +96,9 @@ export function CommunicationChannels() {
         await load();
         return;
       }
-      showSuccessToast(`Imported ${body.imported ?? 0} authorized messages.`);
+      showSuccessToast(
+        `Retrieved ${body.retrieved ?? 0} · authorized ${body.authorized ?? 0} · imported ${body.imported ?? 0} · duplicates skipped ${body.duplicated ?? 0} · unauthorized skipped ${body.unauthorized ?? 0} · failed ${body.failed ?? 0}`
+      );
       await load();
     } finally {
       setBusy(false);

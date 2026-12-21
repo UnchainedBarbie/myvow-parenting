@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { calendarNoticeLink, readCalendarEventRef } from "@/lib/calendar/coparent-notice";
-import { messageNoticeHref, readMessageRef } from "@/lib/messages/incoming-notice";
+import { incomingNoticeHref, readMessageRef } from "@/lib/messages/incoming-notice";
 
 type ParentNotificationRow = {
   id: string;
@@ -66,6 +66,10 @@ export async function GET(request: NextRequest) {
       ? await admin.from("case_members").select("case_id").eq("user_id", user.id).in("case_id", caseIds)
       : { data: [] };
     const memberCaseIds = (memberships ?? []).map((row) => (row as { case_id?: string }).case_id).filter((id): id is string => Boolean(id));
+    const { data: viewerMemberships } = await admin.from("case_members").select("case_id").eq("user_id", user.id);
+    const viewerCaseIds = (viewerMemberships ?? [])
+      .map((row) => (row as { case_id?: string }).case_id)
+      .filter((id): id is string => Boolean(id));
     const eventsById = new Map(
       (eventRows ?? []).map((row) => {
         const event = row as {
@@ -95,15 +99,41 @@ export async function GET(request: NextRequest) {
       : { data: [] as { id: string; case_id: string | null; conversation_id: string | null }[] };
     const conversationByMessage = new Map(
       ((messageRows ?? []) as { id: string; case_id: string | null; conversation_id: string | null }[])
-        .filter((row) => row.case_id && memberCaseIds.includes(row.case_id))
+        .filter((row) => row.case_id && viewerCaseIds.includes(row.case_id))
         .map((row) => [row.id, row.conversation_id] as const)
     );
+    const conversationIds = Array.from(
+      new Set([...conversationByMessage.values()].filter((id): id is string => Boolean(id)))
+    );
+    const { data: sessionRows } = conversationIds.length
+      ? await admin
+          .from("sage_sessions")
+          .select("id, conversation_id, updated_at, archived")
+          .eq("user_id", user.id)
+          .in("conversation_id", conversationIds)
+          .order("updated_at", { ascending: false })
+      : { data: [] as { id: string; conversation_id: string | null; archived?: boolean | null }[] };
+    const sessionByConversation = new Map<string, string>();
+    for (const row of (sessionRows ?? []) as {
+      id?: string;
+      conversation_id?: string | null;
+      archived?: boolean | null;
+    }[]) {
+      const conversationId = (row.conversation_id ?? "").trim();
+      const sessionId = (row.id ?? "").trim();
+      if (!conversationId || !sessionId || row.archived === true || sessionByConversation.has(conversationId)) continue;
+      sessionByConversation.set(conversationId, sessionId);
+    }
 
     return NextResponse.json({
       notifications: notifications.map((n) => {
         if (n.type === "coparent_message") {
           const ref = readMessageRef(n.message);
-          const href = ref.messageId ? messageNoticeHref(conversationByMessage.get(ref.messageId)) : null;
+          const conversationId = ref.messageId ? conversationByMessage.get(ref.messageId) : null;
+          const href = incomingNoticeHref({
+            sessionId: conversationId ? sessionByConversation.get(conversationId) : null,
+            conversationId,
+          });
           return {
             id: n.id,
             type: n.type,

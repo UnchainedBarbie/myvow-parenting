@@ -2,8 +2,11 @@ import type { getServiceRoleClient } from "@/lib/supabase/server";
 import { ingestMessage } from "@/lib/messages/ingest-message";
 import { recordEmailIntake } from "@/lib/messages/record-email-intake";
 import { resolveInboundSender } from "@/lib/messages/resolve-inbound-sender";
+import { announceIncomingMessage } from "@/lib/messages/deliver-parent-message";
+import { parentDirectory } from "@/lib/messages/case-parents";
+import type { AttachmentNotice } from "@/lib/messages/inbound-attachment";
 import { sha256Hex } from "@/lib/evidence/hash";
-import { storeCapturedSource, storeEvidenceBytes } from "@/lib/evidence/store";
+import { storeCapturedSource } from "@/lib/evidence/store";
 import { classifyCivilCommunicatorNotice } from "@/lib/civil-communicator/classify";
 import { extractMailbox, gmailAllowlistQuery, loadGmailAllowlist } from "@/lib/gmail/allowlist";
 import { gmailGet } from "@/lib/gmail/api";
@@ -18,63 +21,167 @@ type Admin = ReturnType<typeof getServiceRoleClient>;
 type GmailList = { messages?: { id: string; threadId: string }[]; nextPageToken?: string };
 type GmailRaw = { id: string; threadId: string; raw?: string; historyId?: string };
 
+export type GmailSyncResult = {
+  retrieved: number;
+  authorized: number;
+  imported: number;
+  duplicated: number;
+  unauthorized: number;
+  failed: number;
+  error: string | null;
+};
+
+export function gmailSyncSummary(
+  result: Pick<GmailSyncResult, "retrieved" | "authorized" | "imported" | "duplicated" | "unauthorized" | "failed">
+): string {
+  return `Retrieved ${result.retrieved} · authorized ${result.authorized} · imported ${result.imported} · duplicates skipped ${result.duplicated} · unauthorized skipped ${result.unauthorized} · failed ${result.failed}`;
+}
+
+async function recordSyncEvent(
+  admin: Admin,
+  connection: GmailConnectionRow,
+  eventType: string,
+  detail: string,
+  providerMessageId?: string | null
+) {
+  try {
+    await admin.from("gmail_sync_events").insert({
+      connection_id: connection.id,
+      case_id: connection.case_id,
+      event_type: eventType,
+      provider_message_id: providerMessageId ?? null,
+      detail,
+    });
+  } catch {
+    // Sync results still return even if the event log is unavailable.
+  }
+}
+
+function rfcThreadCandidates(input: {
+  messageId?: string | null;
+  inReplyTo?: string | null;
+  references?: string | null;
+}): string[] {
+  const ids: string[] = [];
+  const add = (value: string | null | undefined) => {
+    const id = (value ?? "").trim();
+    if (id && !ids.includes(id)) ids.push(id);
+  };
+  add(input.inReplyTo);
+  for (const part of (input.references ?? "").split(/\s+/)) add(part);
+  add(input.messageId);
+  return ids;
+}
+
 async function resolveConversation(
   admin: Admin,
-  caseId: string,
-  subject: string | null,
-  threadId: string | null
+  input: {
+    caseId: string;
+    userId: string;
+    subject: string | null;
+    threadId: string | null;
+    messageId?: string | null;
+    inReplyTo?: string | null;
+    references?: string | null;
+  }
 ): Promise<string | null> {
-  if (threadId) {
+  const threadIds = [input.threadId, ...rfcThreadCandidates(input)].filter(
+    (value): value is string => Boolean((value ?? "").trim())
+  );
+  for (const threadId of threadIds) {
     const existing = await admin
       .from("conversations")
       .select("id")
-      .eq("case_id", caseId)
+      .eq("case_id", input.caseId)
       .eq("email_thread_id", threadId)
       .maybeSingle();
     if (existing.data?.id) return existing.data.id as string;
   }
+  if (threadIds.length > 0) {
+    const byMessage = await admin
+      .from("messages")
+      .select("conversation_id")
+      .eq("case_id", input.caseId)
+      .in("email_message_id", threadIds)
+      .not("conversation_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const conversationId = ((byMessage.data ?? [])[0] as { conversation_id?: string | null } | undefined)
+      ?.conversation_id;
+    if (conversationId) return conversationId;
+  }
   const created = await admin
     .from("conversations")
     .insert({
-      case_id: caseId,
-      subject: (subject ?? "").trim() || "Email",
-      email_thread_id: threadId,
+      case_id: input.caseId,
+      subject: (input.subject ?? "").trim() || "Email",
+      email_thread_id: input.threadId || input.messageId || null,
       thread_type: "coparent",
       status: "open",
+      created_by: input.userId,
     })
     .select("id")
     .single();
   return (created.data as { id?: string } | null)?.id ?? null;
 }
 
+async function announceImportedMessage(
+  admin: Admin,
+  input: {
+    caseId: string;
+    conversationId: string;
+    messageId: string;
+    recipientUserId: string;
+    senderId: string | null;
+    failedAttachments?: AttachmentNotice[];
+  }
+) {
+  const directory = await parentDirectory(admin, input.caseId, input.senderId ?? "");
+  await announceIncomingMessage(admin, {
+    caseId: input.caseId,
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    recipientUserId: input.recipientUserId,
+    senderName: directory.senderName,
+    failedAttachments: input.failedAttachments,
+  });
+}
+
 export async function syncGmailConnection(
   admin: Admin,
   connection: GmailConnectionRow
-): Promise<{ imported: number; skipped: number; error: string | null }> {
+): Promise<GmailSyncResult> {
+  const empty = { retrieved: 0, authorized: 0, imported: 0, duplicated: 0, unauthorized: 0, failed: 0 };
   if (connection.status !== "connected") {
-    return { imported: 0, skipped: 0, error: "Gmail is not connected." };
+    return { ...empty, error: "Gmail is not connected." };
   }
   const token = await accessTokenForConnection(admin, connection);
-  if ("expired" in token) return { imported: 0, skipped: 0, error: token.error };
+  if ("expired" in token) return { ...empty, error: token.error };
 
   const allowlist = await loadGmailAllowlist(admin, connection.case_id);
   const query = gmailAllowlistQuery(allowlist.emails);
-  if (!query) return { imported: 0, skipped: 0, error: "No authorized sender addresses are on file." };
+  if (!query) return { ...empty, error: "No authorized sender addresses are on file." };
 
+  let retrieved = 0;
+  let authorized = 0;
   let imported = 0;
-  let skipped = 0;
+  let duplicated = 0;
+  let unauthorized = 0;
+  let failed = 0;
   let pageToken: string | undefined;
   do {
     const params = new URLSearchParams({ q: query, maxResults: "20" });
     if (pageToken) params.set("pageToken", pageToken);
     const list = await gmailGet<GmailList>(token.accessToken, `messages?${params.toString()}`);
     for (const item of list.messages ?? []) {
+      retrieved += 1;
       const rawMessage = await gmailGet<GmailRaw>(
         token.accessToken,
         `messages/${encodeURIComponent(item.id)}?format=raw`
       );
       if (!rawMessage.raw) {
-        skipped += 1;
+        failed += 1;
+        await recordSyncEvent(admin, connection, "failed", "Gmail returned no raw message.", item.id);
         continue;
       }
       const existingSource = await admin
@@ -85,7 +192,9 @@ export async function syncGmailConnection(
         .eq("provider_message_id", rawMessage.id)
         .maybeSingle();
       if (existingSource.data?.id) {
-        skipped += 1;
+        authorized += 1;
+        duplicated += 1;
+        await recordSyncEvent(admin, connection, "duplicated", "Already imported.", rawMessage.id);
         continue;
       }
 
@@ -93,13 +202,16 @@ export async function syncGmailConnection(
       const parsed = parseRfc822(raw);
       const fromEmail = extractMailbox(parsed.from);
       if (!fromEmail || !allowlist.emails.includes(fromEmail)) {
-        skipped += 1;
+        unauthorized += 1;
+        await recordSyncEvent(admin, connection, "unauthorized", "Sender is not on the authorized allowlist.", rawMessage.id);
         continue;
       }
       if (fromEmail === connection.gmail_address.toLowerCase()) {
-        skipped += 1;
+        unauthorized += 1;
+        await recordSyncEvent(admin, connection, "unauthorized", "Message was sent from the connected Gmail account.", rawMessage.id);
         continue;
       }
+      authorized += 1;
 
       const civil = classifyCivilCommunicatorNotice({
         fromEmail,
@@ -107,54 +219,61 @@ export async function syncGmailConnection(
         confirmedSenders: allowlist.civilCommunicator,
       });
 
-      const conversationId = await resolveConversation(
-        admin,
-        connection.case_id,
-        parsed.subject,
-        rawMessage.threadId ?? null
-      );
+      const conversationId = await resolveConversation(admin, {
+        caseId: connection.case_id,
+        userId: connection.user_id,
+        subject: parsed.subject,
+        threadId: rawMessage.threadId ?? null,
+        messageId: parsed.messageId,
+        inReplyTo: parsed.inReplyTo,
+        references: parsed.references,
+      });
 
       if (civil.matched && civil.administrative) {
-        const placeholder = await admin
+        if (!conversationId) {
+          failed += 1;
+          await recordSyncEvent(admin, connection, "failed", "Conversation could not be created.", rawMessage.id);
+          continue;
+        }
+        const ingested = await ingestMessage({
+          case_id: connection.case_id,
+          original_content: parsed.text || parsed.subject || "[Civil Communicator notice]",
+          conversation_id: conversationId,
+          sender_id: null,
+          sender_external_email: fromEmail,
+          recipient_email: extractMailbox(parsed.to),
+          recipient_cc: parsed.cc,
+          email_message_id: parsed.messageId,
+          has_attachments: parsed.attachments.length > 0,
+        });
+        await storeCapturedSource(admin, {
+          caseId: connection.case_id,
+          conversationId,
+          messageId: ingested.message_id,
+          provider: "gmail",
+          providerMessageId: rawMessage.id,
+          rfcMessageId: parsed.messageId,
+          threadId: rawMessage.threadId,
+          raw,
+          parties: [
+            ...(fromEmail ? [{ role: "from" as const, address: fromEmail }] : []),
+            ...(extractMailbox(parsed.to) ? [{ role: "to" as const, address: extractMailbox(parsed.to)! }] : []),
+          ],
+        });
+        const record = await admin
           .from("evidence_records")
-          .insert({
-            case_id: connection.case_id,
-            conversation_id: conversationId,
-            communication_id: rawMessage.id,
-            retention_class: "platform_admin",
-            source_status: "captured_original",
-          })
           .select("id")
-          .single();
-        if (placeholder.data?.id) {
-          const path = `${connection.case_id}/admin/${rawMessage.id}.eml`;
-          const stored = await storeEvidenceBytes(admin, {
-            caseId: connection.case_id,
-            path,
-            bytes: raw,
-            contentType: "message/rfc822",
-          });
-          if (!("error" in stored)) {
-            await admin.from("evidence_sources").insert({
-              evidence_record_id: placeholder.data.id,
-              case_id: connection.case_id,
-              provider: "gmail",
-              provider_message_id: rawMessage.id,
-              rfc_message_id: parsed.messageId,
-              thread_id: rawMessage.threadId,
-              storage_path: path,
-              sha256: stored.sha256,
-              source_status: "captured_original",
-            });
-          }
+          .eq("message_id", ingested.message_id)
+          .maybeSingle();
+        if (record.data?.id) {
           await admin.from("civil_communicator_reviews").insert({
             case_id: connection.case_id,
-            evidence_record_id: placeholder.data.id,
+            evidence_record_id: record.data.id,
             status: civil.status,
             subject: parsed.subject,
           });
           await admin.from("evidence_events").insert({
-            evidence_record_id: placeholder.data.id,
+            evidence_record_id: record.data.id,
             case_id: connection.case_id,
             event_type: civil.status === "unknown" ? "review" : civil.status,
             provider: "gmail",
@@ -162,33 +281,53 @@ export async function syncGmailConnection(
             detail: parsed.subject,
           });
         }
+        if (ingested.created) {
+          await announceImportedMessage(admin, {
+            caseId: connection.case_id,
+            conversationId,
+            messageId: ingested.message_id,
+            recipientUserId: connection.user_id,
+            senderId: null,
+          });
+        }
         imported += 1;
         continue;
       }
 
       const sender = await resolveInboundSender(connection.case_id, fromEmail);
-      if (!sender.isKnownCaseMember || !sender.caseMemberId) {
-        skipped += 1;
+      const confirmedCivil = civil.matched;
+      if ((!sender.isKnownCaseMember || !sender.caseMemberId) && !confirmedCivil) {
+        unauthorized += 1;
+        await recordSyncEvent(admin, connection, "unauthorized", "Sender is not a known case member.", rawMessage.id);
         continue;
       }
 
-      const intake = await recordEmailIntake(admin, {
-        caseId: connection.case_id,
-        caseMemberId: sender.caseMemberId,
-        fromEmail,
-        subject: parsed.subject ?? "",
-        messageId: parsed.messageId,
-        inReplyTo: parsed.inReplyTo,
-        referencesHeader: parsed.references,
-        branch: "coparent",
-        submittedByUserId: sender.userId,
-      });
-      if (!("id" in intake)) {
-        skipped += 1;
-        continue;
+      if (sender.caseMemberId) {
+        const intake = await recordEmailIntake(admin, {
+          caseId: connection.case_id,
+          caseMemberId: sender.caseMemberId,
+          fromEmail,
+          subject: parsed.subject ?? "",
+          messageId: parsed.messageId,
+          inReplyTo: parsed.inReplyTo,
+          referencesHeader: parsed.references,
+          branch: "coparent",
+          submittedByUserId: sender.userId,
+        });
+        if (!("id" in intake)) {
+          if ("duplicate" in intake) {
+            duplicated += 1;
+            await recordSyncEvent(admin, connection, "duplicated", "Email intake already recorded.", rawMessage.id);
+          } else {
+            failed += 1;
+            await recordSyncEvent(admin, connection, "failed", intake.error, rawMessage.id);
+          }
+          continue;
+        }
       }
       if (!conversationId) {
-        skipped += 1;
+        failed += 1;
+        await recordSyncEvent(admin, connection, "failed", "Conversation could not be created.", rawMessage.id);
         continue;
       }
 
@@ -220,10 +359,12 @@ export async function syncGmailConnection(
       });
 
       if (!ingested.created) {
-        skipped += 1;
+        duplicated += 1;
+        await recordSyncEvent(admin, connection, "duplicated", "Message already stored.", rawMessage.id);
         continue;
       }
 
+      const failedAttachments: AttachmentNotice[] = [];
       for (const attachment of parsed.attachments) {
         const safeName = attachment.fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
         const storagePath = `${connection.case_id}/${connection.user_id}/${Date.now()}-${safeName}`;
@@ -231,7 +372,13 @@ export async function syncGmailConnection(
           contentType: attachment.mimeType,
           upsert: false,
         });
-        if (uploaded.error) continue;
+        if (uploaded.error) {
+          failedAttachments.push({
+            filename: attachment.fileName,
+            reason: "The file could not be saved.",
+          });
+          continue;
+        }
         const doc = await admin
           .from("documents")
           .insert({
@@ -257,13 +404,28 @@ export async function syncGmailConnection(
           });
         } else {
           await admin.storage.from("documents").remove([storagePath]);
+          failedAttachments.push({
+            filename: attachment.fileName,
+            reason: "The file was stored but could not be linked to this message.",
+          });
         }
       }
+      await announceImportedMessage(admin, {
+        caseId: connection.case_id,
+        conversationId,
+        messageId: ingested.message_id,
+        recipientUserId: connection.user_id,
+        senderId: sender.userId,
+        failedAttachments,
+      });
       imported += 1;
+      await recordSyncEvent(admin, connection, "imported", parsed.subject ?? "Imported authorized message.", rawMessage.id);
     }
     pageToken = list.nextPageToken;
   } while (pageToken);
 
+  const result = { retrieved, authorized, imported, duplicated, unauthorized, failed, error: null };
+  await recordSyncEvent(admin, connection, "sync_completed", gmailSyncSummary(result));
   await admin
     .from("gmail_connections")
     .update({
@@ -273,5 +435,5 @@ export async function syncGmailConnection(
     })
     .eq("id", connection.id);
 
-  return { imported, skipped, error: null };
+  return result;
 }

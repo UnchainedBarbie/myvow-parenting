@@ -3,6 +3,9 @@ import { requireCaseParent } from "@/lib/auth/case-parent";
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { syncGmailConnection } from "@/lib/gmail/sync";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function POST() {
   const auth = await requireCaseParent();
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });

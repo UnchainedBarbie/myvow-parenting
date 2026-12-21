@@ -13,6 +13,7 @@ import { classifyCivilCommunicatorNotice } from "@/lib/civil-communicator/classi
 import { neutralMessageNotice } from "@/lib/notifications/neutral-email";
 import { parseRfc822, buildPlainMime } from "@/lib/gmail/mime";
 import { gmailAllowlistQuery, extractMailbox } from "@/lib/gmail/allowlist";
+import { gmailSyncSummary } from "@/lib/gmail/sync";
 import { resolveOAuthRedirectUri } from "@/lib/gmail/oauth";
 import { encryptSecret, decryptSecret } from "@/lib/gmail/crypto";
 
@@ -161,6 +162,10 @@ const mime = buildPlainMime({
 const parsed = parseRfc822(mime);
 assert.equal(parsed.text, "I will be there at 3.");
 assert.equal(extractMailbox("Pat <pat@example.com>"), "pat@example.com");
+assert.equal(
+  gmailSyncSummary({ retrieved: 1, authorized: 1, imported: 0, duplicated: 1, unauthorized: 0, failed: 0 }),
+  "Retrieved 1 · authorized 1 · imported 0 · duplicates skipped 1 · unauthorized skipped 0 · failed 0"
+);
 assert.equal(gmailAllowlistQuery(["a@example.com"]), "from:a@example.com");
 assert.equal(
   gmailAllowlistQuery(["a@example.com", "b@example.com"]),

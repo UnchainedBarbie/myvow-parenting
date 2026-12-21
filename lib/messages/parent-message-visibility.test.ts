@@ -163,7 +163,7 @@ function main() {
   assert.equal(presentMessageForViewer(kevinSent, ashley.userId).direction, "incoming");
   assert.equal(presentMessageForViewer(kevinSent, kevin.userId).direction, "outgoing");
   assert.match(incomingNoticeCopy("Kevin"), /Message from your co-parent/);
-  assert.match(incomingNoticeCopy("Kevin"), /Messages/);
+  assert.match(incomingNoticeCopy("Kevin"), /Sage/);
   assert.doesNotMatch(incomingNoticeCopy("Kevin"), /Kevin|appointment|private/i);
 
   assert.equal(parentDeliveryKind({ deliveryStatus: "sent", deliveredAt: null }), "saved");

@@ -22,6 +22,9 @@ type OriginalPayload = {
     mimeType: string | null;
     previewNote: string | null;
   }[];
+  sourceStatus?: string | null;
+  originalEmailAvailable?: boolean;
+  originalEmailHref?: string | null;
 };
 
 function formatWhen(value: string | null | undefined): string {
@@ -180,6 +183,20 @@ export function SageOriginalMessage({
                     <div className="border-t border-[#E8E4DC] pt-3">
                       <SageMessageAttachments files={files} />
                     </div>
+                  ) : null}
+                  {payload?.originalEmailAvailable && payload.originalEmailHref ? (
+                    <div className="border-t border-[#E8E4DC] pt-3">
+                      <a
+                        href={payload.originalEmailHref}
+                        className="text-[12px] text-[#5B7A52] hover:underline"
+                      >
+                        Download original email
+                      </a>
+                    </div>
+                  ) : payload?.sourceStatus ? (
+                    <p className="border-t border-[#E8E4DC] pt-3 text-[12px] text-foreground-secondary">
+                      Source evidence: {payload.sourceStatus.replace(/_/g, " ")}
+                    </p>
                   ) : null}
                 </div>
               )}

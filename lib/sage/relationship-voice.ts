@@ -39,7 +39,7 @@ export function messageRelationshipLabel(direction: "incoming" | "outgoing"): st
 
 /** Notice and journal line for a message the other parent sent. The sender's name is not included. */
 export function incomingNoticeSentence(): string {
-  return `${INCOMING_MESSAGE_LABEL}. It is saved in Messages.`;
+  return `${INCOMING_MESSAGE_LABEL}. Open Sage to review it.`;
 }
 
 /** Prompt lines. The count is other parents already resolved from case membership. */

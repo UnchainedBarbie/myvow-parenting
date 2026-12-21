@@ -32,3 +32,16 @@ export function messageNoticeHref(conversationId: string | null | undefined): st
   const id = (conversationId ?? "").trim();
   return id ? `/messages?conversation_id=${encodeURIComponent(id)}` : null;
 }
+
+/** Deep-link a receiving parent to the private Sage chat for this communication. */
+export function sageChatHref(sessionId: string | null | undefined): string | null {
+  const id = (sessionId ?? "").trim();
+  return id ? `/sage/${encodeURIComponent(id)}` : null;
+}
+
+export function incomingNoticeHref(input: {
+  sessionId?: string | null;
+  conversationId?: string | null;
+}): string | null {
+  return sageChatHref(input.sessionId) ?? messageNoticeHref(input.conversationId);
+}

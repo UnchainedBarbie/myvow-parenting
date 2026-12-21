@@ -30,7 +30,7 @@ assert.match(relationshipVoiceLines(2).join(" "), /your co-parents/);
 
 assert.equal(messageRelationshipLabel("incoming"), INCOMING_MESSAGE_LABEL);
 assert.equal(messageRelationshipLabel("outgoing"), OUTGOING_MESSAGE_LABEL);
-assert.equal(incomingNoticeSentence(), "Message from your co-parent. It is saved in Messages.");
+assert.equal(incomingNoticeSentence(), "Message from your co-parent. Open Sage to review it.");
 assert.doesNotMatch(incomingNoticeSentence(), /@|Kevin/);
 
 console.log("relationship voice tests passed");

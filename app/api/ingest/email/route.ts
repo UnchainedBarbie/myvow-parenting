@@ -18,8 +18,9 @@ import {
 } from "@/lib/messages/inbound-attachment";
 import { originalDocumentName } from "@/lib/documents-files";
 import { sha256Hex } from "@/lib/evidence/hash";
+import { announceIncomingMessage } from "@/lib/messages/deliver-parent-message";
+import { parentDirectory } from "@/lib/messages/case-parents";
 import {
-  processInboundMessageForSage,
   resolveCaseReceiver,
   resolveVisibleTo,
 } from "@/lib/sage/process-inbox-item";
@@ -670,17 +671,25 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        waitUntil(
-          (async () => {
-            try {
-              await processInboundMessageForSage(createdMessageId, failedAttachments, {
-                recipientUserId,
-              });
-            } catch (e) {
-              console.error("[msg-sage]", e);
-            }
-          })()
-        );
+        if (recipientUserId) {
+          const directory = await parentDirectory(admin, caseId, decision.userId ?? "");
+          waitUntil(
+            (async () => {
+              try {
+                await announceIncomingMessage(admin, {
+                  caseId,
+                  conversationId,
+                  messageId: createdMessageId,
+                  recipientUserId,
+                  senderName: directory.senderName,
+                  failedAttachments,
+                });
+              } catch (e) {
+                console.error("[msg-sage]", e);
+              }
+            })()
+          );
+        }
       }
     }
 

@@ -23,7 +23,7 @@ import {
 import { buildProposalSendRequest, sendRequestFields } from "@/lib/messages/proposal-send";
 import { newSendAttemptId, nextSendAttempt, validSendAttemptId } from "@/lib/messages/send-attempt";
 import { decideSendAttempt, insertOutgoingMessage } from "@/lib/messages/send-attempt-store";
-import { messageNoticeHref, readMessageRef, withMessageRef } from "@/lib/messages/incoming-notice";
+import { incomingNoticeHref, messageNoticeHref, readMessageRef, sageChatHref, withMessageRef } from "@/lib/messages/incoming-notice";
 import { incomingNoticeCopy } from "@/lib/messages/parent-message-visibility";
 
 type Admin = Parameters<typeof deliverParentMessage>[0];
@@ -654,6 +654,9 @@ async function main() {
     assert.deepEqual(readMessageRef("An older notice"), { text: "An older notice", messageId: null });
     assert.equal(messageNoticeHref("conv-9"), "/messages?conversation_id=conv-9");
     assert.equal(messageNoticeHref(null), null);
+    assert.equal(sageChatHref("session-9"), "/sage/session-9");
+    assert.equal(incomingNoticeHref({ sessionId: "session-9", conversationId: "conv-9" }), "/sage/session-9");
+    assert.equal(incomingNoticeHref({ conversationId: "conv-9" }), "/messages?conversation_id=conv-9");
     assert.equal(withMessageRef("x", "bad id with spaces"), "x");
 
     // Structural: the notice is written before Sage's reading, and the route reads the reference.

@@ -193,5 +193,5 @@ export function unassignedParentRepair(input: {
 }
 
 export function incomingNoticeCopy(_senderName?: string | null): string {
-  return "Message from your co-parent. It is saved in Messages.";
+  return "Message from your co-parent. Open Sage to review it.";
 }

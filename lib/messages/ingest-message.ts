@@ -1,4 +1,5 @@
 import { getServiceRoleClient } from "@/lib/supabase/server";
+import { ensureEvidenceRecord } from "@/lib/evidence/store";
 import { mediateIncomingMessage } from "@/lib/ai/mediate";
 import { estimateIntensity } from "@/lib/sage/intensity";
 
@@ -180,6 +181,12 @@ export async function ingestMessage(input: {
       ai_confidence: f.confidence,
     });
   }
+  await ensureEvidenceRecord(admin, {
+    caseId: case_id,
+    conversationId: conversation_id,
+    messageId: message.id as string,
+    sourceStatus: "stored_text_only",
+  });
   return {
     message_id: message.id as string,
     created: true,

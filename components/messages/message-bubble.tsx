@@ -90,10 +90,10 @@ export function MessageBubble({
               onClick={() => setShowOriginal(!showOriginal)}
               className="inline-flex items-center gap-1 text-[11px] text-[#5B7A52] hover:underline"
             >
-              <span role="img" aria-label="View original">
+              <span role="img" aria-label="View stored message">
                 👁️
               </span>
-              <span>{showOriginal ? "Hide original" : "View original"}</span>
+              <span>{showOriginal ? "Hide stored message" : "View stored message"}</span>
             </button>
           )}
         </div>
@@ -105,7 +105,7 @@ export function MessageBubble({
           )}
         >
           <div className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[#B0A899]">
-            Original message
+            Stored message text
           </div>
           <div className="whitespace-pre-wrap">{message.original_content}</div>
         </div>

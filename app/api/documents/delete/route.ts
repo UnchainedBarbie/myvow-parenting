@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceRoleClient } from "@/lib/supabase/server";
+import { officialAttachmentDeleteDecision } from "@/lib/evidence/official-attachment";
 
 /**
  * POST /api/documents/delete — soft delete documents by ID (set deleted_at).
@@ -27,6 +28,19 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
     if (!membership) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const { data: linked } = await admin
+      .from("message_documents")
+      .select("document_id")
+      .in("document_id", ids);
+    const officialIds = new Set(
+      ((linked ?? []) as { document_id?: string }[]).map((row) => row.document_id).filter(Boolean)
+    );
+    const blocked = ids.filter((id) => officialIds.has(id));
+    if (blocked.length > 0) {
+      const decision = officialAttachmentDeleteDecision(true);
+      return NextResponse.json({ error: decision.reason, blocked }, { status: 409 });
+    }
 
     const { error } = await admin
       .from("documents")

@@ -13,6 +13,8 @@ import {
   insertOutgoingMessage,
 } from "@/lib/messages/send-attempt-store";
 import { validSendAttemptId } from "@/lib/messages/send-attempt";
+import { sendApprovedGmailMessage } from "@/lib/gmail/send";
+import { ensureEvidenceRecord } from "@/lib/evidence/store";
 
 /**
  * Approve draft and send: insert message (outgoing). Checks cool-off and structured pause.
@@ -295,11 +297,41 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      if (coparentEmail && ingestEmail) {
+      await ensureEvidenceRecord(admin, {
+        caseId: case_id,
+        conversationId: conversation_id,
+        messageId: (message as { id: string }).id,
+        sourceStatus: "stored_text_only",
+      });
+      const textBody = (ai_rewritten_content ?? original_content ?? "").trim();
+      const gmailSend = coparentEmail
+        ? await sendApprovedGmailMessage(admin, {
+            userId: user.id,
+            caseId: case_id,
+            messageId: (message as { id: string }).id,
+            conversationId: conversation_id,
+            to: coparentEmail,
+            subject: emailThreadId ? `Re: ${convSubject}` : convSubject,
+            body: textBody,
+            inReplyTo: emailThreadId,
+            threadId: null,
+          })
+        : { sent: false as const, skipped: true as const };
+      if (gmailSend.sent) {
+        await admin
+          .from("messages")
+          .update({
+            email_message_id: gmailSend.rfcMessageId,
+            delivery_status: "email_accepted",
+            delivered_at: null,
+          })
+          .eq("id", (message as { id: string }).id);
+      } else if (!gmailSend.skipped) {
+        console.error("[messages/approve] Gmail send failed:", gmailSend.error);
+      } else if (coparentEmail && ingestEmail) {
         const token = process.env.POSTMARK_SERVER_TOKEN;
         if (token) {
           const messageId = `<msg-${(message as { id: string }).id}@myvow.in>`;
-          const textBody = (ai_rewritten_content ?? original_content ?? "").trim();
           const subject = emailThreadId ? `Re: ${convSubject}` : convSubject;
           const headers: { Name: string; Value: string }[] = [
             { Name: "Message-ID", Value: messageId },

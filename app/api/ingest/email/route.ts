@@ -17,6 +17,7 @@ import {
   type AttachmentNotice,
 } from "@/lib/messages/inbound-attachment";
 import { originalDocumentName } from "@/lib/documents-files";
+import { sha256Hex } from "@/lib/evidence/hash";
 import {
   processInboundMessageForSage,
   resolveCaseReceiver,
@@ -397,7 +398,7 @@ async function storePendingDocuments(opts: {
           storage_path: storagePath,
           category: "other",
           description: description || filename,
-          content_hash: "pending",
+          content_hash: sha256Hex(decision.bytes),
           visibility: "parents_only",
           ai_processed: false,
           email_intake_id: emailIntakeId,
@@ -408,6 +409,7 @@ async function storePendingDocuments(opts: {
       if (docErr || !doc) {
         const reason = docErr?.message || "The file record could not be saved.";
         console.error(`[ingest-attach] documents insert failed file=${filename}`, reason);
+        await admin.storage.from(DOCUMENTS_BUCKET).remove([storagePath]);
         failed.push({ filename, reason });
         continue;
       }

@@ -1,4 +1,7 @@
 import { ServerClient, Message, Header } from "postmark";
+import { sendApprovedGmailMessage } from "@/lib/gmail/send";
+import { sendNeutralMessageNotice } from "@/lib/notifications/neutral-email";
+import { ensureEvidenceRecord } from "@/lib/evidence/store";
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import { messageAttachmentDecision } from "@/lib/sage/attachment-role";
 import { estimateIntensity } from "@/lib/sage/intensity";
@@ -320,7 +323,25 @@ async function ensureIncomingNotice(
       message: withMessageRef(incomingNoticeCopy(input.senderName), input.messageId),
       priority: "normal",
     });
-    if (!inserted.error) return { notified: true, created: true };
+    if (!inserted.error) {
+      try {
+        const { data: recipient } = await admin
+          .from("users")
+          .select("email")
+          .eq("id", input.recipientUserId)
+          .maybeSingle();
+        const email = ((recipient as { email?: string | null } | null)?.email ?? "").trim();
+        if (email) {
+          const { incomingEmailNoticeEnabled } = await import("@/lib/communication/preferences");
+          if (await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId)) {
+            await sendNeutralMessageNotice({ to: email });
+          }
+        }
+      } catch (noticeError) {
+        console.error("[deliver-parent-message] neutral email:", noticeError);
+      }
+      return { notified: true, created: true };
+    }
     console.error(`[deliver-parent-message] notification attempt ${attempt + 1}:`, inserted.error.message);
   }
   console.error(`[deliver-parent-message] notification_failed message_id=${input.messageId}`);
@@ -742,7 +763,32 @@ export async function deliverParentMessage(
     .maybeSingle();
   const ingestEmail = ((caseRow as { ingest_email?: string | null } | null)?.ingest_email ?? "").trim();
   const token = process.env.POSTMARK_SERVER_TOKEN;
-  if (token && ingestEmail && conversation) {
+  await ensureEvidenceRecord(admin, {
+    caseId: input.caseId,
+    conversationId: conversation.id,
+    messageId,
+    sourceStatus: "stored_text_only",
+  });
+  const gmailSend = await sendApprovedGmailMessage(admin, {
+    userId: input.senderId,
+    caseId: input.caseId,
+    messageId,
+    conversationId: conversation.id,
+    to: recipientEmail,
+    subject:
+      (input.subject ?? "").trim() ||
+      (conversation.emailThreadId ? `Re: ${conversation.subject}` : conversation.subject) ||
+      "Message",
+    body,
+    inReplyTo: conversation.emailThreadId,
+    threadId: null,
+  });
+  if (gmailSend.sent) {
+    await admin.from("messages").update(acceptedEmailFields(gmailSend.rfcMessageId)).eq("id", messageId);
+    deliveryStatus = "email_accepted";
+  } else if (!gmailSend.skipped) {
+    console.error("[deliver-parent-message] Gmail send failed:", gmailSend.error);
+  } else if (token && ingestEmail && conversation) {
     const emailMessageId = `<msg-${messageId}@myvow.in>`;
     const subject =
       (input.subject ?? "").trim() ||

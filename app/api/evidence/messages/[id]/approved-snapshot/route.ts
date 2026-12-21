@@ -1,0 +1,53 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireCaseParent } from "@/lib/auth/case-parent";
+import { EVIDENCE_BUCKET, loadApprovedSnapshot } from "@/lib/evidence/store";
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  const auth = await requireCaseParent();
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  const message = await auth.admin
+    .from("messages")
+    .select("id, case_id")
+    .eq("id", params.id)
+    .eq("case_id", auth.caseId)
+    .maybeSingle();
+  if (!message.data) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const snapshot = await loadApprovedSnapshot(auth.admin, {
+    caseId: auth.caseId,
+    messageId: params.id,
+  });
+  if (!snapshot.available) {
+    return NextResponse.json({
+      available: false,
+      kind: "approved_snapshot",
+    });
+  }
+
+  if (request.nextUrl.searchParams.get("download") === "1") {
+    const file = await auth.admin.storage.from(EVIDENCE_BUCKET).download(snapshot.storagePath);
+    if (file.error || !file.data) {
+      return NextResponse.json({ error: "The approved snapshot could not be downloaded." }, { status: 404 });
+    }
+    const bytes = Buffer.from(await file.data.arrayBuffer());
+    return new NextResponse(bytes, {
+      headers: {
+        "Content-Type": "message/rfc822",
+        "Content-Disposition": `attachment; filename="${params.id}-approved-snapshot.eml"`,
+        "X-Evidence-SHA256": snapshot.sha256,
+        "X-Evidence-Kind": "approved_snapshot",
+      },
+    });
+  }
+
+  return NextResponse.json({
+    available: true,
+    kind: "approved_snapshot",
+    sha256: snapshot.sha256,
+    approvedAt: snapshot.approvedAt,
+  });
+}

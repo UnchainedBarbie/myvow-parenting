@@ -114,8 +114,8 @@ function writeLines(
 }
 
 function sectionTitle(cursor: Cursor, title: string) {
-  ensure(cursor, 16);
-  cursor.y += 4;
+  ensure(cursor, 12);
+  cursor.y += 2;
   cursor.doc.setFont("times", "bold");
   cursor.doc.setFontSize(13);
   cursor.doc.setTextColor(17, 17, 17);
@@ -433,7 +433,7 @@ export function buildChronologicalPdf(
 
 function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<string, EvidenceRef[]> | null) {
   const who = row.transcriptWho || directionLabel(row.direction);
-  ensure(cursor, 32);
+  ensure(cursor, 12);
   cursor.doc.setFont("times", "bold");
   cursor.doc.setFontSize(11);
   cursor.doc.setTextColor(17, 17, 17);
@@ -450,7 +450,7 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
       cursor.doc.setFont("times", "bold");
       cursor.doc.setFontSize(11);
     }
-    cursor.y += 4.6;
+    cursor.y += 4.2;
   });
   writeLines(
     cursor,
@@ -471,27 +471,17 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
   for (const line of row.deliveryLines) {
     writeLines(cursor, plainLines(cursor.doc, line, cursor.geom.contentW), cursor.geom.margin, 8, "normal", [51, 51, 51]);
   }
-  cursor.y += 1.5;
+  cursor.y += 0.8;
   cursor.doc.setFont("times", "normal");
-  cursor.doc.setFontSize(11);
+  cursor.doc.setFontSize(10.5);
   writeLines(
     cursor,
     plainLines(cursor.doc, row.transcriptText, cursor.geom.contentW),
     cursor.geom.margin,
-    11,
+    10,
     "normal",
     [22, 22, 22]
   );
-  if (row.transcriptOmitted) {
-    writeLines(
-      cursor,
-      plainLines(cursor.doc, "[Signature and confidentiality notice omitted]", cursor.geom.contentW),
-      cursor.geom.margin,
-      9,
-      "normal",
-      [51, 51, 51]
-    );
-  }
   if (row.attachments.length > 0) {
     writeLines(
       cursor,
@@ -516,11 +506,11 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
       [22, 22, 22]
     );
   }
-  cursor.y += 1;
+  cursor.y += 0.6;
   cursor.doc.setDrawColor(208, 208, 208);
   cursor.doc.setLineWidth(0.2);
   cursor.doc.line(cursor.geom.margin, cursor.y, cursor.geom.pageW - cursor.geom.margin, cursor.y);
-  cursor.y += 4;
+  cursor.y += 2.2;
 }
 
 export function buildTranscriptPdf(
@@ -531,7 +521,7 @@ export function buildTranscriptPdf(
   const includeAttachments = evidence != null;
   const cursor = openDocument(model, "portrait", "Communication Record");
   drawFacts(cursor, sharedFacts(model, "Conversation transcript", includeAttachments));
-  cursor.y += 2;
+  cursor.y += 1;
   writeLines(
     cursor,
     plainLines(
@@ -584,6 +574,6 @@ export function buildTranscriptPdf(
   return finish(
     cursor,
     verification,
-    "This fingerprint covers the message identifiers, timestamps, parties, subjects, transcript text, and attachment identifiers in this export. It does not cover attachment file bytes. It is not an independent certification. The conversation transcript follows the on-screen record, including omission of a detected signature block. The chronological table and CSV keep the complete original wording."
+    "This fingerprint covers the message identifiers, timestamps, parties, subjects, complete stored message text, and attachment identifiers in this export. It does not cover attachment file bytes. It is not an independent certification."
   );
 }

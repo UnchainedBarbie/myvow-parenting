@@ -23,11 +23,19 @@ export async function GET(
     const admin = getServiceRoleClient();
     const { data: doc, error: docErr } = await admin
       .from("documents")
-      .select("id, case_id, storage_path, file_name, mime_type, visibility, uploaded_by, status")
+      .select("id, case_id, storage_path, file_name, mime_type, visibility, uploaded_by, status, deleted_at")
       .eq("id", id)
-      .is("deleted_at", null)
       .single();
     if (docErr || !doc) return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    if ((doc as { deleted_at?: string | null }).deleted_at) {
+      const { data: officialLink } = await admin
+        .from("message_documents")
+        .select("message_id")
+        .eq("document_id", id)
+        .limit(1)
+        .maybeSingle();
+      if (!officialLink) return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    }
     const status = String((doc as { status?: string | null }).status ?? "");
     const uploadedBy = (doc.uploaded_by as string | null) ?? null;
 

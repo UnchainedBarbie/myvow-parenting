@@ -227,13 +227,13 @@ function ModuleTiles({
           )}
         </div>
       )}
-      <div id="open-items" className="grid scroll-mt-4 gap-3 md:grid-cols-2 items-start">
+      <div id="open-items" className="grid scroll-mt-4 items-stretch gap-3 md:grid-cols-2">
         {MODULES.map((module) => {
           const count = moduleCount(module.type);
           return (
             <Card
               key={module.type}
-              className="rounded-card border border-[#E8E4DC] bg-[#FDFBF7] text-xs md:text-sm"
+              className="flex h-full flex-col items-stretch rounded-card border border-[#E8E4DC] bg-[#FDFBF7] text-xs md:text-sm"
             >
               <CardHeader className="flex flex-row items-center gap-2 px-4 pb-2 pt-4">
                 <CardTitle className="font-heading text-lg text-foreground">{module.title}</CardTitle>

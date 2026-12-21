@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sha256Hex } from "@/lib/evidence/hash";
 import { documentBytesProblem, documentStoredContentType, originalDocumentName } from "@/lib/documents-files";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceRoleClient } from "@/lib/supabase/server";
@@ -92,7 +93,7 @@ export async function POST(request: NextRequest) {
       category: category ?? "other",
       child_id: null,
       description: descTrimmed,
-      content_hash: "pending",
+      content_hash: sha256Hex(buf),
       visibility: visibilityValue,
       ai_processed: false,
       status: statusValue,
@@ -104,6 +105,7 @@ export async function POST(request: NextRequest) {
       .select("id")
       .single();
     if (docError) {
+      await admin.storage.from("documents").remove([path]);
       return NextResponse.json({ message: docError.message }, { status: 500 });
     }
 

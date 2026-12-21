@@ -7,6 +7,7 @@ import {
 } from "@/lib/messages/conversation-children";
 import { isConversationTopic } from "@/lib/messages/conversation-topics";
 import { isMissingRelation } from "@/lib/record/record-categories";
+import { conversationDeleteDecision } from "@/lib/evidence/conversation-delete";
 
 export async function GET(
   _request: NextRequest,
@@ -277,18 +278,16 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // First delete all messages in this conversation so we can safely
-    // remove the conversation row (messages.conversation_id FK is not ON DELETE CASCADE).
-    const { error: deleteMessagesError } = await admin
+    const { count: messageCount, error: countError } = await admin
       .from("messages")
-      .delete()
+      .select("id", { count: "exact", head: true })
       .eq("conversation_id", conversationId);
-
-    if (deleteMessagesError) {
-      return NextResponse.json(
-        { error: deleteMessagesError.message },
-        { status: 500 }
-      );
+    if (countError) {
+      return NextResponse.json({ error: countError.message }, { status: 500 });
+    }
+    const decision = conversationDeleteDecision(messageCount ?? 0);
+    if (!decision.allowed) {
+      return NextResponse.json({ error: decision.reason }, { status: 409 });
     }
 
     // Best-effort cleanup of related tables
@@ -316,9 +315,10 @@ export async function DELETE(
       .eq("id", conversationId);
 
     if (deleteError) {
+      const blocked = /cannot be deleted/i.test(deleteError.message);
       return NextResponse.json(
-        { error: deleteError.message },
-        { status: 500 }
+        { error: blocked ? conversationDeleteDecision(1).reason : deleteError.message },
+        { status: blocked ? 409 : 500 }
       );
     }
 

@@ -220,6 +220,41 @@ const transcriptText = transcript.buffer.toString("latin1");
 assert.match(transcriptText, /Medical/);
 assert.match(transcriptText, /School pickup/);
 assert.match(transcriptText, /Grouped by conversation/);
+assert.match(transcriptText, /complete/);
+assert.match(transcriptText, /stored message text/);
+assert.doesNotMatch(transcriptText, /Signature and confidentiality notice omitted/);
+assert.doesNotMatch(transcriptText, /omission of a detected signature block/);
+
+const signedBody = "Please bring the forms.\n\nAllison Spink\nPhone: 555-0100\n-- \nSent from my iPhone";
+const signed = buildTranscriptPdf(
+  model([
+    row({
+      id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      number: "MSG-004",
+      createdAt: "2026-03-03T18:00:00.000Z",
+      body: signedBody,
+      transcriptText: signedBody,
+    }),
+  ]),
+  null,
+  "payload"
+);
+const signedText = signed.buffer.toString("latin1");
+assert.match(signedText, /Allison Spink/);
+assert.match(signedText, /Sent from my iPhone/);
+
+const compactRows = Array.from({ length: 10 }, (_, index) =>
+  row({
+    id: `eeeeeeee-eeee-4eee-8eee-${String(index).padStart(12, "0")}`,
+    number: `MSG-${String(index + 1).padStart(3, "0")}`,
+    createdAt: `2026-03-04T18:${String(index).padStart(2, "0")}:00.000Z`,
+    body: `Short compact message ${index + 1}.`,
+    transcriptText: `Short compact message ${index + 1}.`,
+  })
+);
+const compact = buildTranscriptPdf(model(compactRows), null, "payload");
+assert.ok(compact.pageCount <= 3, `compact transcript used ${compact.pageCount} pages`);
+assert.match(compact.buffer.toString("latin1"), /Short compact message 10/);
 
 async function main() {
   const src = await PDFDocument.create();

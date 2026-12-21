@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+import { CommunicationChannels } from "@/components/settings/communication-channels";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
 type AiModerationLevel = "off" | "standard" | "high";
@@ -77,6 +78,7 @@ export type SettingsContentProps = {
 export function SettingsContent({ profile }: SettingsContentProps) {
   const router = useRouter();
   const [openCommunication, setOpenCommunication] = useState(false);
+  const [openChannels, setOpenChannels] = useState(false);
   const [openNotifications, setOpenNotifications] = useState(false);
   const [openSubscription, setOpenSubscription] = useState(false);
   const [openSage, setOpenSage] = useState(false);
@@ -364,7 +366,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   }
 
   const allSectionsOpen =
-    (showCommunication ? openCommunication : true) &&
+    (showCommunication ? openChannels && openCommunication : true) &&
     openNotifications &&
     openSubscription &&
     openSage &&
@@ -383,6 +385,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
           className="text-xs text-foreground-secondary hover:text-foreground underline cursor-pointer bg-transparent border-none p-0"
           onClick={() => {
             if (allSectionsOpen) {
+              setOpenChannels(false);
               setOpenCommunication(false);
               setOpenNotifications(false);
               setOpenSubscription(false);
@@ -391,6 +394,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
               setOpenPrivacy(false);
               setOpenAccount(false);
             } else {
+              setOpenChannels(true);
               setOpenCommunication(true);
               setOpenNotifications(true);
               setOpenSubscription(true);
@@ -510,6 +514,17 @@ export function SettingsContent({ profile }: SettingsContentProps) {
           </div>
         </div>
       </CollapsibleCard>
+
+      {showCommunication && (
+        <CollapsibleCard
+          open={openChannels}
+          onToggle={() => setOpenChannels((o) => !o)}
+          title="Communication Channels"
+          subtitle="Active method, connected email, Civil Communicator, and notices"
+        >
+          <CommunicationChannels />
+        </CollapsibleCard>
+      )}
 
       {showCommunication && (
         <CollapsibleCard

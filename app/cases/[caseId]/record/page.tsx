@@ -2,6 +2,7 @@ import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { renderRecordBody } from "@/lib/record/message-text";
 import { loadCommunicationRecord } from "@/lib/record/load-communication-record";
+import { isMissingRelation } from "@/lib/record/record-categories";
 import { recipientLabel } from "@/lib/reports/communication-record";
 import {
   deliveryEvidence,
@@ -82,6 +83,11 @@ async function renderRecord(
     ungrouped,
     attachments,
   } = loaded.view;
+  const evidenceByMessage = await loadEvidenceActions(
+    admin,
+    caseId,
+    shown.map((entry) => entry.message.id)
+  );
   return (
     <div className="record">
       <style>{recordCss(caseLabel)}</style>
@@ -163,13 +169,13 @@ async function renderRecord(
             {threads.map((thread) => (
               <section key={thread.id} className="thread">
                 <h2>{thread.heading}</h2>
-                {renderMessages(thread.entries, usersById, members, attachments, timezone)}
+                {renderMessages(thread.entries, usersById, members, attachments, timezone, evidenceByMessage)}
               </section>
             ))}
             {ungrouped.length > 0 ? (
               <section className="thread">
                 <h2>Ungrouped messages</h2>
-                {renderMessages(ungrouped, usersById, members, attachments, timezone)}
+                {renderMessages(ungrouped, usersById, members, attachments, timezone, evidenceByMessage)}
               </section>
             ) : null}
           </div>
@@ -179,12 +185,75 @@ async function renderRecord(
   );
 }
 
+type EvidenceActions = {
+  originalEmail: boolean;
+  approvedSnapshot: boolean;
+};
+
+async function loadEvidenceActions(
+  admin: ReturnType<typeof getServiceRoleClient>,
+  caseId: string,
+  messageIds: string[]
+): Promise<Map<string, EvidenceActions>> {
+  const actions = new Map<string, EvidenceActions>();
+  for (const id of messageIds) {
+    actions.set(id, { originalEmail: false, approvedSnapshot: false });
+  }
+  if (messageIds.length === 0) return actions;
+
+  const records = await admin
+    .from("evidence_records")
+    .select("id, message_id")
+    .eq("case_id", caseId)
+    .in("message_id", messageIds);
+  if (records.error) {
+    if (!isMissingRelation(records.error)) console.error("[record] evidence", records.error);
+    return actions;
+  }
+  const recordToMessage = new Map(
+    ((records.data ?? []) as { id: string; message_id?: string | null }[])
+      .filter((row) => row.message_id)
+      .map((row) => [row.id, row.message_id as string])
+  );
+  if (recordToMessage.size > 0) {
+    const sources = await admin
+      .from("evidence_sources")
+      .select("evidence_record_id")
+      .eq("case_id", caseId)
+      .eq("source_status", "captured_original")
+      .in("evidence_record_id", [...recordToMessage.keys()]);
+    if (!sources.error) {
+      for (const row of (sources.data ?? []) as { evidence_record_id?: string }[]) {
+        const messageId = row.evidence_record_id ? recordToMessage.get(row.evidence_record_id) : null;
+        if (!messageId) continue;
+        const current = actions.get(messageId) ?? { originalEmail: false, approvedSnapshot: false };
+        actions.set(messageId, { ...current, originalEmail: true });
+      }
+    }
+  }
+
+  const snapshots = await admin
+    .from("evidence_snapshots")
+    .select("message_id")
+    .eq("case_id", caseId)
+    .in("message_id", messageIds);
+  if (!snapshots.error) {
+    for (const row of (snapshots.data ?? []) as { message_id?: string | null }[]) {
+      if (!row.message_id) continue;
+      const current = actions.get(row.message_id) ?? { originalEmail: false, approvedSnapshot: false };
+      actions.set(row.message_id, { ...current, approvedSnapshot: true });
+    }
+  }
+  return actions;
+}
+
 function renderMessages(
   entries: RecordEntry[],
   usersById: Map<string, UserRow>,
   members: MemberRow[],
   attachments: Map<string, Attachment[]>,
-  timezone: string
+  timezone: string,
+  evidenceByMessage: Map<string, EvidenceActions>
 ) {
   return (
     <ol className="messages">
@@ -227,8 +296,20 @@ function renderMessages(
               ))}
             </div>
             <p className="body">{body.text}</p>
-            {body.omitted ? (
-              <p className="omit">[Signature and confidentiality notice omitted]</p>
+            <p className="files">Stored message text</p>
+            {evidenceByMessage.get(entry.message.id)?.originalEmail ? (
+              <p className="files">
+                <a href={`/api/evidence/messages/${entry.message.id}/original-email?download=1`}>
+                  Download original email
+                </a>
+              </p>
+            ) : null}
+            {evidenceByMessage.get(entry.message.id)?.approvedSnapshot ? (
+              <p className="files">
+                <a href={`/api/evidence/messages/${entry.message.id}/approved-snapshot?download=1`}>
+                  Download approved snapshot
+                </a>
+              </p>
             ) : null}
             {files.length > 0 ? (
               <p className="files">

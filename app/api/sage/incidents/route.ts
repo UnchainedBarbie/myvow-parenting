@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
       category: "incident",
       child_id: incident.child_id || null,
       description: null,
-      content_hash: null,
+      content_hash: "pending",
       visibility: "private",
       ai_processed: false,
       // Optional linkage for future use:

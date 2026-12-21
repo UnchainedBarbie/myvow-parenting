@@ -512,7 +512,7 @@ export function DocumentDetailModal({
                   ) : null}
                   {doc.message_href ? (
                     <a href={doc.message_href} className="text-sm text-[#5B7A52] underline">
-                      View original message
+                      View stored message
                     </a>
                   ) : null}
                 </div>

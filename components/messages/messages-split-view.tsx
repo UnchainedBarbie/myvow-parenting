@@ -968,9 +968,9 @@ export function MessagesSplitView({
   }
 
   return (
-    <div className="flex h-[calc(100vh-4.5rem)] bg-[#FDFBF7]">
-      {/* LEFT PANEL — wider for reading room */}
-      <div className="flex h-full w-[400px] min-w-[360px] flex-col shrink-0 border-r border-[#E8E4DC] bg-white">
+    <div className="flex h-[calc(100vh-4.5rem)] w-full min-w-0 bg-[#FDFBF7]">
+      {/* LEFT PANEL — 400px on desktop, fills the pane when the viewport is narrower */}
+      <div className="flex h-full w-full min-w-0 max-w-[400px] flex-col border-r border-[#E8E4DC] bg-white">
         <div className="border-b border-[#E8E4DC] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div>

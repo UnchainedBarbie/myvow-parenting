@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { safeInviteNext } from "@/lib/cases/coparent-invitation";
+import { safeAuthNext } from "@/lib/auth/safe-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,13 +23,19 @@ export default function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loginHref, setLoginHref] = useState("/login");
+
+  useEffect(() => {
+    const next = safeAuthNext(new URLSearchParams(window.location.search).get("next"));
+    if (next) setLoginHref(`/login?next=${encodeURIComponent(next)}`);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     const supabase = createClient();
-    const next = safeInviteNext(new URLSearchParams(window.location.search).get("next"));
+    const next = safeAuthNext(new URLSearchParams(window.location.search).get("next"));
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
@@ -120,7 +126,7 @@ export default function SignupPage() {
           </form>
           <p className="mt-4 text-center text-sm text-foreground-secondary">
             Already have an account?{" "}
-            <Link href="/login" className="text-primary hover:underline">
+            <Link href={loginHref} className="text-primary hover:underline">
               Log in
             </Link>
           </p>

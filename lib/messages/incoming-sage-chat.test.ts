@@ -174,6 +174,32 @@ async function main() {
 
   assert.equal(incomingNoticeHref({ sessionId: "sess-1", conversationId: CONVERSATION }), "/sage/sess-1");
 
+  // Email notices keep duplicate prevention and open the private Sage chat.
+  {
+    const db = household();
+    const first = await announceIncomingMessage(admin(db), {
+      caseId: CASE,
+      conversationId: CONVERSATION,
+      messageId: MESSAGE,
+      recipientUserId: RECEIVER,
+      senderName: "Co-parent",
+      readMessage: async () => undefined,
+    });
+    assert.equal(first.createdNotice, true);
+    assert.equal(rows(db, "parent_notifications").length, 1);
+    assert.equal(rows(db, "sage_sessions").length, 1);
+    const again = await announceIncomingMessage(admin(db), {
+      caseId: CASE,
+      conversationId: CONVERSATION,
+      messageId: MESSAGE,
+      recipientUserId: RECEIVER,
+      senderName: "Co-parent",
+      readMessage: async () => undefined,
+    });
+    assert.equal(again.createdNotice, false);
+    assert.equal(rows(db, "parent_notifications").length, 1);
+  }
+
   const root = process.cwd();
   const gmail = readFileSync(join(root, "lib/gmail/sync.ts"), "utf8");
   const postmark = readFileSync(join(root, "app/api/ingest/email/route.ts"), "utf8");
@@ -185,6 +211,9 @@ async function main() {
   assert.match(postmark, /announceIncomingMessage\(/);
   assert.equal(postmark.includes("processInboundMessageForSage("), false);
   assert.match(deliver, /announceIncomingMessage/);
+  assert.match(deliver, /incomingEmailNoticeEnabled/);
+  assert.match(deliver, /sendNeutralMessageNotice\(\{ to: email, deepLink \}\)/);
+  assert.equal(deliver.includes('sendNeutralMessageNotice({ to: email })'), false);
   assert.match(sessionDelete, /Does not touch expenses/);
   assert.equal(sessionDelete.includes('.from("messages")'), false);
   assert.equal(sessionDelete.includes('.from("evidence_'), false);

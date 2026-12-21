@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SageSplitView } from "@/components/sage/SageSplitView";
+import { loginRedirectPath } from "@/lib/auth/login-redirect";
 
 export default async function SageSessionPage({
   params,
@@ -11,7 +12,7 @@ export default async function SageSessionPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginRedirectPath());
 
   if (!params.sessionId) redirect("/sage");
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCaseParent } from "@/lib/auth/case-parent";
 import { loadGmailConnection } from "@/lib/gmail/connection";
-import { syncGmailConnection } from "@/lib/gmail/sync";
+import { syncGmailConnectionLocked } from "@/lib/gmail/sync";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,7 +14,7 @@ export async function POST() {
     return NextResponse.json({ error: "Gmail is not connected." }, { status: 400 });
   }
   try {
-    const result = await syncGmailConnection(auth.admin, connection);
+    const result = await syncGmailConnectionLocked(auth.admin, connection, `manual-${auth.userId}-${Date.now()}`);
     if (result.error) return NextResponse.json(result, { status: 409 });
     return NextResponse.json(result);
   } catch (error) {

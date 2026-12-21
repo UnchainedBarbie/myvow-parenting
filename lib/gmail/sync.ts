@@ -9,12 +9,15 @@ import { sha256Hex } from "@/lib/evidence/hash";
 import { storeCapturedSource } from "@/lib/evidence/store";
 import { classifyCivilCommunicatorNotice } from "@/lib/civil-communicator/classify";
 import { extractMailbox, gmailAllowlistQuery, loadGmailAllowlist } from "@/lib/gmail/allowlist";
-import { gmailGet } from "@/lib/gmail/api";
+import { gmailGet, isTransientGmailError } from "@/lib/gmail/api";
 import {
   accessTokenForConnection,
   type GmailConnectionRow,
 } from "@/lib/gmail/connection";
+import { listHistoryMessageRefs, loadMailboxHistoryId, type GmailMessageRef } from "@/lib/gmail/history";
 import { decodeGmailRaw, parseRfc822 } from "@/lib/gmail/mime";
+import { notifyGmailReconnectRequired } from "@/lib/gmail/notify-reconnect";
+import { acquireGmailSyncLock, releaseGmailSyncLock } from "@/lib/gmail/sync-lock";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -147,16 +150,37 @@ async function announceImportedMessage(
   });
 }
 
+async function listAllowlistMessages(accessToken: string, query: string): Promise<GmailMessageRef[]> {
+  const refs: GmailMessageRef[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({ q: query, maxResults: "20" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const list = await gmailGet<GmailList>(accessToken, `messages?${params.toString()}`);
+    for (const item of list.messages ?? []) refs.push(item);
+    pageToken = list.nextPageToken;
+  } while (pageToken);
+  return refs;
+}
+
+async function sleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function syncGmailConnection(
   admin: Admin,
   connection: GmailConnectionRow
 ): Promise<GmailSyncResult> {
   const empty = { retrieved: 0, authorized: 0, imported: 0, duplicated: 0, unauthorized: 0, failed: 0 };
   if (connection.status !== "connected") {
+    if (connection.status === "expired") await notifyGmailReconnectRequired(admin, connection);
     return { ...empty, error: "Gmail is not connected." };
   }
   const token = await accessTokenForConnection(admin, connection);
-  if ("expired" in token) return { ...empty, error: token.error };
+  if ("expired" in token) {
+    await notifyGmailReconnectRequired(admin, { ...connection, status: "expired" });
+    return { ...empty, error: token.error };
+  }
 
   const allowlist = await loadGmailAllowlist(admin, connection.case_id);
   const query = gmailAllowlistQuery(allowlist.emails);
@@ -168,12 +192,23 @@ export async function syncGmailConnection(
   let duplicated = 0;
   let unauthorized = 0;
   let failed = 0;
-  let pageToken: string | undefined;
-  do {
-    const params = new URLSearchParams({ q: query, maxResults: "20" });
-    if (pageToken) params.set("pageToken", pageToken);
-    const list = await gmailGet<GmailList>(token.accessToken, `messages?${params.toString()}`);
-    for (const item of list.messages ?? []) {
+  let nextHistoryId = connection.history_id;
+  let items: GmailMessageRef[] = [];
+  if (connection.history_id) {
+    const history = await listHistoryMessageRefs(token.accessToken, connection.history_id);
+    if (history.expired) {
+      items = await listAllowlistMessages(token.accessToken, query);
+      nextHistoryId = await loadMailboxHistoryId(token.accessToken);
+    } else {
+      items = history.refs;
+      nextHistoryId = history.historyId ?? connection.history_id;
+    }
+  } else {
+    items = await listAllowlistMessages(token.accessToken, query);
+    nextHistoryId = await loadMailboxHistoryId(token.accessToken);
+  }
+
+  for (const item of items) {
       retrieved += 1;
       const rawMessage = await gmailGet<GmailRaw>(
         token.accessToken,
@@ -420,20 +455,52 @@ export async function syncGmailConnection(
       });
       imported += 1;
       await recordSyncEvent(admin, connection, "imported", parsed.subject ?? "Imported authorized message.", rawMessage.id);
-    }
-    pageToken = list.nextPageToken;
-  } while (pageToken);
+  }
 
   const result = { retrieved, authorized, imported, duplicated, unauthorized, failed, error: null };
   await recordSyncEvent(admin, connection, "sync_completed", gmailSyncSummary(result));
-  await admin
-    .from("gmail_connections")
-    .update({
-      last_sync_at: new Date().toISOString(),
-      last_error: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", connection.id);
+  const update: Record<string, unknown> = {
+    last_sync_at: new Date().toISOString(),
+    last_error: failed > 0 ? "Some authorized messages could not be imported." : null,
+    updated_at: new Date().toISOString(),
+  };
+  if (failed === 0 && nextHistoryId) update.history_id = nextHistoryId;
+  await admin.from("gmail_connections").update(update).eq("id", connection.id);
 
   return result;
+}
+
+export async function syncGmailConnectionLocked(
+  admin: Admin,
+  connection: GmailConnectionRow,
+  owner = `sync-${connection.id}-${Date.now()}`
+): Promise<GmailSyncResult> {
+  const empty = { retrieved: 0, authorized: 0, imported: 0, duplicated: 0, unauthorized: 0, failed: 0 };
+  const lock = await acquireGmailSyncLock(admin, connection.id, owner);
+  if (!lock.acquired) {
+    return { ...empty, error: "Gmail synchronization is already running." };
+  }
+  try {
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        return await syncGmailConnection(admin, connection);
+      } catch (error) {
+        lastError = error;
+        if (!isTransientGmailError(error) || attempt === 3) break;
+        await sleep(attempt * 750);
+      }
+    }
+    const message = lastError instanceof Error ? lastError.message : "Gmail sync failed.";
+    await admin
+      .from("gmail_connections")
+      .update({
+        last_error: message,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", connection.id);
+    return { ...empty, error: message };
+  } finally {
+    await releaseGmailSyncLock(admin, connection.id, owner);
+  }
 }

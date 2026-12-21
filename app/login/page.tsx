@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { safeInviteNext } from "@/lib/cases/coparent-invitation";
+import { safeAuthNext } from "@/lib/auth/safe-next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [signupHref, setSignupHref] = useState("/signup");
+
+  useEffect(() => {
+    const next = safeAuthNext(new URLSearchParams(window.location.search).get("next"));
+    if (next) setSignupHref(`/signup?next=${encodeURIComponent(next)}`);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +45,7 @@ export default function LoginPage() {
     }
     // Clear kid session cookie so parent is not redirected to kids app
     document.cookie = "kid_session_token=; path=/; max-age=0";
-    const next = safeInviteNext(new URLSearchParams(window.location.search).get("next"));
+    const next = safeAuthNext(new URLSearchParams(window.location.search).get("next"));
     router.push(next ?? "/dashboard");
     router.refresh();
   }
@@ -97,7 +103,7 @@ export default function LoginPage() {
           </form>
           <p className="mt-4 text-center text-sm text-foreground-secondary">
             Don&apos;t have an account?{" "}
-            <Link href="/signup" className="text-primary hover:underline">
+            <Link href={signupHref} className="text-primary hover:underline">
               Sign up
             </Link>
           </p>

@@ -39,6 +39,22 @@ export async function loadGmailConnection(
   return (data as GmailConnectionRow | null) ?? null;
 }
 
+export async function loadGmailConnectionsForSync(
+  admin: Admin
+): Promise<GmailConnectionRow[]> {
+  const { data, error } = await admin
+    .from("gmail_connections")
+    .select(
+      "id, user_id, case_id, gmail_address, encrypted_refresh_token, scopes, history_id, status, last_sync_at, last_error"
+    )
+    .in("status", ["connected", "expired"]);
+  if (error) {
+    if (isMissingRelation(error)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []) as GmailConnectionRow[];
+}
+
 export async function saveGmailConnection(
   admin: Admin,
   input: {
@@ -107,9 +123,18 @@ export async function accessTokenForConnection(
     }
     return { accessToken: tokens.access_token };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Gmail authorization expired.";
+    await admin
+      .from("gmail_connections")
+      .update({
+        status: "expired",
+        last_error: message,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", connection.id);
     return {
       expired: true,
-      error: error instanceof Error ? error.message : "Gmail authorization expired.",
+      error: message,
     };
   }
 }

@@ -147,10 +147,12 @@ assert.equal(
   false
 );
 
-const notice = neutralMessageNotice();
+const notice = neutralMessageNotice("https://myvow-parenting.vercel.app/sage/session-1");
 assert.equal(notice.subject, "New message in MyVow Parenting");
 assert.doesNotMatch(notice.text, /Please bring/);
-assert.match(notice.text, /\/messages/);
+assert.match(notice.text, /\/sage\/session-1/);
+assert.match(notice.html, /Open Sage/);
+assert.doesNotMatch(notice.html, /Please bring/);
 
 const mime = buildPlainMime({
   from: "parent@example.com",

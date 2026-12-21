@@ -211,6 +211,10 @@ export function CommunicationChannels() {
         <p className="text-xs text-foreground-secondary">
           Last successful synchronization: {channel?.lastSuccessfulSyncAt ?? "None yet"}
         </p>
+        <p className="text-xs text-foreground-secondary">
+          Connected Gmail synchronizes automatically about every five minutes, including when you are signed out.
+          Use Sync authorized mail only if you need to retry immediately.
+        </p>
         {channel?.lastError ? (
           <p className="text-xs text-[#C3442D]">{channel.lastError}</p>
         ) : null}

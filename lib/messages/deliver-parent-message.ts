@@ -1,6 +1,6 @@
 import { ServerClient, Message, Header } from "postmark";
 import { sendApprovedGmailMessage } from "@/lib/gmail/send";
-import { sendNeutralMessageNotice } from "@/lib/notifications/neutral-email";
+import { sageChatEmailLink, sendNeutralMessageNotice } from "@/lib/notifications/neutral-email";
 import { ensureEvidenceRecord } from "@/lib/evidence/store";
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import { messageAttachmentDecision } from "@/lib/sage/attachment-role";
@@ -299,6 +299,28 @@ export type AnnounceResult = {
  * The basic notice, saved before any AI work. It is found by its message reference, so a retry
  * returns the existing notice. One more attempt covers a momentary database error.
  */
+async function incomingSageDeepLink(
+  admin: Admin,
+  recipientUserId: string,
+  conversationId: string | null | undefined
+): Promise<string> {
+  const id = (conversationId ?? "").trim();
+  if (!id) return sageChatEmailLink(null);
+  const { data: conversation } = await admin
+    .from("conversations")
+    .select("subject")
+    .eq("id", id)
+    .maybeSingle();
+  const title =
+    ((conversation as { subject?: string | null } | null)?.subject ?? "").trim() || "(no subject)";
+  const session = await ensureConversationSession(admin, {
+    userId: recipientUserId,
+    conversationId: id,
+    title,
+  });
+  return sageChatEmailLink(session.id, id);
+}
+
 async function ensureIncomingNotice(
   admin: Admin,
   input: {
@@ -306,6 +328,7 @@ async function ensureIncomingNotice(
     messageId: string;
     recipientUserId: string;
     senderName: string;
+    conversationId?: string | null;
     emailNotice?: boolean;
   }
 ): Promise<{ notified: boolean; created: boolean }> {
@@ -342,7 +365,12 @@ async function ensureIncomingNotice(
           if (email) {
             const { incomingEmailNoticeEnabled } = await import("@/lib/communication/preferences");
             if (await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId)) {
-              await sendNeutralMessageNotice({ to: email });
+              const deepLink = await incomingSageDeepLink(
+                admin,
+                input.recipientUserId,
+                input.conversationId
+              );
+              await sendNeutralMessageNotice({ to: email, deepLink });
             }
           }
         } catch (noticeError) {

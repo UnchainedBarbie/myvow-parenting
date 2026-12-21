@@ -536,7 +536,8 @@ async function main() {
     const journal = rows(db, "sage_journal_messages");
     assert.equal(journal.length, 1);
     assert.equal(journal[0].content, "Sage briefing");
-    assert.equal(rows(db, "sage_sessions").length, 0);
+    assert.equal(rows(db, "sage_sessions").length, 1);
+    assert.equal(rows(db, "sage_sessions")[0].user_id, KEVIN);
   }
 
   // --- Attachments through Sage send ----------------------------------------------------------

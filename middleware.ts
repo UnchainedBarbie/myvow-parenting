@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getKidSession } from "@/lib/kids-session";
 
+function nextWithPath(request: NextRequest) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(
+    "x-myvow-path",
+    `${request.nextUrl.pathname}${request.nextUrl.search}`
+  );
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -57,7 +66,6 @@ export async function middleware(request: NextRequest) {
     if (kidSession) {
       // Parent route but request has kid cookie — might be stale (e.g. after parent login).
       // If user has a Supabase (parent) session, clear kid cookie and allow through to dashboard.
-      const res = NextResponse.next();
       const supabase = createServerClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -75,15 +83,16 @@ export async function middleware(request: NextRequest) {
         data: { user },
       } = await supabase.auth.getUser();
       if (user) {
-        res.cookies.set("kid_session_token", "", { maxAge: 0, path: "/" });
-        return res;
+        const allowed = nextWithPath(request);
+        allowed.cookies.set("kid_session_token", "", { maxAge: 0, path: "/" });
+        return allowed;
       }
       const kidsUrl = new URL("/kids-calendar", request.url);
       return NextResponse.redirect(kidsUrl);
     }
   }
 
-  return NextResponse.next();
+  return nextWithPath(request);
 }
 
 export const config = {
@@ -93,14 +102,21 @@ export const config = {
     "/kids-calendar",
     "/kids-login",
     "/kids-invite",
+    "/dashboard",
     "/dashboard/:path*",
     "/sage-inbox",
     "/sage-inbox/:path*",
+    "/messages",
     "/messages/:path*",
+    "/sage",
     "/sage/:path*",
+    "/expenses",
     "/expenses/:path*",
+    "/reports",
     "/reports/:path*",
+    "/settings",
     "/settings/:path*",
+    "/my-vow",
     "/my-vow/:path*",
   ],
 };

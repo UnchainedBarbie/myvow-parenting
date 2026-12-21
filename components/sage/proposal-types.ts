@@ -37,12 +37,24 @@ export type SageProposal = {
   delivery_status?: string | null;
   delivered_at?: string | null;
   send_claim_at?: string | null;
+  /** draft, approved, sending, sent, send_failed, or transmission_uncertain. */
+  transmission_status?: string | null;
+  send_error?: string | null;
+  sending_channel?: string | null;
+  sending_address?: string | null;
+  sent_at?: string | null;
+  civil_review_status?: string | null;
   /** How the shared outbound review ran for the text that was sent. */
   review_status?: string | null;
   /** Whether the file travelled with the sent message. Shared inside MyVow, never an email attachment. */
   attachment_delivery?: AttachmentOutcome | null;
   recipient_name?: string | null;
   recipient_email?: string | null;
+  /** True when the co-parent address could not be resolved before the card was shown. */
+  recipient_unresolved?: boolean | null;
+  recipient_clarification?: string | null;
+  /** Set when the selected sending channel cannot be used. */
+  channel_error?: string | null;
   subject?: string | null;
   /** Author of a message draft. Absent on cards saved before this field existed. */
   draft_origin?: "parent_text" | "sage_wording";

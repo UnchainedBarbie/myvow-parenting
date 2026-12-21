@@ -1,5 +1,6 @@
 import { reviewProofForSend, type ReviewedDraft } from "@/lib/messages/outbound-review";
 import { ATTACHMENT_NOT_SHAREABLE_CODE } from "@/lib/messages/send-safety";
+import { outgoingLifecycle } from "@/lib/messages/outgoing-lifecycle";
 
 /**
  * What the browser sends when a parent approves a Sage message card.
@@ -26,8 +27,16 @@ type MessageProposal = {
   draft?: string | null;
   revised_text?: string | null;
   recipient_email?: string | null;
+  recipient_unresolved?: boolean | null;
+  channel_error?: string | null;
   executed?: boolean;
+  approved?: boolean;
   result_message_id?: string | null;
+  delivery_status?: string | null;
+  delivered_at?: string | null;
+  send_claim_at?: string | null;
+  send_error?: string | null;
+  transmission_status?: string | null;
 };
 
 /** The text a card shows and the review starts from. Matches what the server treats as the draft. */
@@ -35,11 +44,29 @@ export function proposalMessageText(p: MessageProposal): string {
   return (p.revised_text ?? "").trim() || (p.draft ?? "").trim();
 }
 
+/** Recipient and sending channel are known, so the parent can approve and send. */
+export function outgoingProposalReady(p: MessageProposal | null | undefined): boolean {
+  if (!p) return false;
+  if (p.recipient_unresolved === true) return false;
+  if (!(p.recipient_email ?? "").trim()) return false;
+  if ((p.channel_error ?? "").trim()) return false;
+  return true;
+}
+
+/** The parent-facing label for the card's send action. */
+export function outgoingPrimaryAction(p: MessageProposal | null | undefined): string {
+  const status = outgoingLifecycle(p ?? {});
+  if (status === "send_failed") return "Retry send";
+  if (status === "approved") return "Send";
+  return "Approve & Send";
+}
+
 /** A card that sends a message to the co-parent when approved. */
 export function isSendableMessageProposal(p: MessageProposal | null | undefined): boolean {
   if (!p || p.type !== "reply_coparent") return false;
-  if (!(p.recipient_email ?? "").trim()) return false;
-  return p.executed !== true && !(p.result_message_id ?? "").trim();
+  if (!outgoingProposalReady(p)) return false;
+  const status = outgoingLifecycle(p);
+  return status === "draft" || status === "approved" || status === "send_failed";
 }
 
 /**
@@ -59,7 +86,7 @@ export function routeApprovals(
   const held: number[] = [];
   for (const index of indexes) {
     const card = proposals[index];
-    if (card?.type === "reply_coparent" && (card.recipient_email ?? "").trim()) {
+    if (card?.type === "reply_coparent") {
       if (canReviewSends && isSendableMessageProposal(card)) review.push(index);
       else held.push(index);
     } else {

@@ -35,10 +35,13 @@ assert.equal(cronRequestAuthorized(null, "secret-1"), false);
 
 const root = process.cwd();
 const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8")) as {
-  crons: { path: string; schedule: string }[];
+  crons?: unknown;
+  schedules?: Record<string, { path?: string; schedule?: string; requestMethod?: string }>;
 };
-assert.equal(vercel.crons[0].path, "/api/cron/gmail-sync");
-assert.equal(vercel.crons[0].schedule, "*/5 * * * *");
+assert.equal(vercel.crons, undefined, "legacy Cron Jobs cannot deploy a sub-daily Hobby schedule");
+assert.equal(vercel.schedules?.["gmail-sync"]?.path, "/api/cron/gmail-sync");
+assert.equal(vercel.schedules?.["gmail-sync"]?.schedule, "*/15 * * * *");
+assert.equal(vercel.schedules?.["gmail-sync"]?.requestMethod, "GET");
 
 const cronRoute = readFileSync(join(root, "app/api/cron/gmail-sync/route.ts"), "utf8");
 assert.match(cronRoute, /cronRequestAuthorized/);

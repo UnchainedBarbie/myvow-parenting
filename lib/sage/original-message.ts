@@ -20,9 +20,10 @@ export function isMessageId(value: string | null | undefined): boolean {
 }
 
 /** One link per stored message. A single message stays unlabeled; several are numbered. */
-export function originalActionLabel(index: number, count: number): string {
-  if (count > 1) return `View Original ${index + 1}`;
-  return "View Original";
+export function originalActionLabel(index: number, count: number, kind: "original" | "sent" = "original"): string {
+  const base = kind === "sent" ? "View Sent Message" : "View Original";
+  if (count > 1) return `${base} ${index + 1}`;
+  return base;
 }
 
 /**
@@ -73,7 +74,7 @@ export function originalMessageAccess(input: {
   if (direction === "incoming") return "ok";
   const senderId = (input.senderId ?? "").trim();
   const viewerId = (input.viewerId ?? "").trim();
-  if (direction === "outgoing" && senderId && viewerId && senderId !== viewerId && role === "parent") {
+  if (direction === "outgoing" && senderId && viewerId && role === "parent") {
     return "ok";
   }
   return "unavailable";

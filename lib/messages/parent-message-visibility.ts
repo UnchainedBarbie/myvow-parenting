@@ -86,7 +86,15 @@ export function presentMessageForViewer(
           : "incoming";
   if (direction === "outgoing") return { show: true, direction };
   const status = (message.delivery_status ?? "").trim().toLowerCase();
-  if (status === "buffered" || status === "pending") return { show: false, direction };
+  if (
+    status === "buffered" ||
+    status === "pending" ||
+    status === "sending" ||
+    status === "send_failed" ||
+    status === "transmission_uncertain"
+  ) {
+    return { show: false, direction };
+  }
   if (
     status === "sent" ||
     status === "email_accepted" ||

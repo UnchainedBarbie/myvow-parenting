@@ -140,7 +140,7 @@ assert.equal(
     viewerId: "parent-ashley",
     senderId: "parent-ashley",
   }),
-  "unavailable"
+  "ok"
 );
 assert.equal(
   originalMessageAccess({

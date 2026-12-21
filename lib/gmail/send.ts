@@ -1,6 +1,6 @@
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import { storeApprovedSnapshot, storeCapturedSource } from "@/lib/evidence/store";
-import { gmailGet, gmailPost } from "@/lib/gmail/api";
+import { gmailGet, gmailPost, isTransientGmailError } from "@/lib/gmail/api";
 import {
   accessTokenForConnection,
   loadGmailConnection,
@@ -26,8 +26,8 @@ export async function sendApprovedGmailMessage(
   }
 ): Promise<
   | { sent: false; skipped: true }
-  | { sent: false; skipped: false; error: string }
-  | { sent: true; gmailMessageId: string; rfcMessageId: string }
+  | { sent: false; skipped: false; error: string; uncertain?: boolean; fromAddress?: string }
+  | { sent: true; gmailMessageId: string; rfcMessageId: string; fromAddress: string }
 > {
   const connection = await loadGmailConnection(admin, input.userId, input.caseId);
   const preferredChannel = await loadPreferredOutboundChannel(admin, input.userId, input.caseId);
@@ -86,11 +86,11 @@ async function sendWithConnection(
     threadId?: string | null;
   }
 ): Promise<
-  | { sent: false; skipped: false; error: string }
-  | { sent: true; gmailMessageId: string; rfcMessageId: string }
+  | { sent: false; skipped: false; error: string; uncertain?: boolean; fromAddress?: string }
+  | { sent: true; gmailMessageId: string; rfcMessageId: string; fromAddress: string }
 > {
   const token = await accessTokenForConnection(admin, connection);
-  if ("expired" in token) return { sent: false, skipped: false, error: token.error };
+  if ("expired" in token) return { sent: false, skipped: false, error: token.error, fromAddress: connection.gmail_address };
 
   const rfcMessageId = `<msg-${input.messageId}@myvow.in>`;
   const mime = buildPlainMime({
@@ -144,15 +144,33 @@ async function sendWithConnection(
         event_type: "transmission",
         provider: "gmail",
         provider_event_id: sent.id,
-        occurred_at: approvedAt,
+        occurred_at: new Date().toISOString(),
       });
     }
-    return { sent: true, gmailMessageId: sent.id, rfcMessageId };
+    return { sent: true, gmailMessageId: sent.id, rfcMessageId, fromAddress: connection.gmail_address };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Gmail send failed.";
+    const record = await admin
+      .from("evidence_records")
+      .select("id")
+      .eq("message_id", input.messageId)
+      .maybeSingle();
+    if (record.data?.id) {
+      await admin.from("evidence_events").insert({
+        evidence_record_id: record.data.id,
+        case_id: input.caseId,
+        event_type: isTransientGmailError(error) ? "transmission_uncertain" : "transmission_failed",
+        provider: "gmail",
+        detail: message,
+        occurred_at: new Date().toISOString(),
+      });
+    }
     return {
       sent: false,
       skipped: false,
-      error: error instanceof Error ? error.message : "Gmail send failed.",
+      error: message,
+      uncertain: isTransientGmailError(error),
+      fromAddress: connection.gmail_address,
     };
   }
 }

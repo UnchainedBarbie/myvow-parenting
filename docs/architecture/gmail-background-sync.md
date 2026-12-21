@@ -4,9 +4,11 @@
 
 Gmail synchronization ran only when a parent clicked **Sync authorized mail**. The stored `history_id` was unused, so each manual sync searched the mailbox again.
 
-## Pilot: Vercel scheduled synchronization
+## Pilot: Vercel Schedules
 
-The pilot uses a Vercel Cron Job that calls `/api/cron/gmail-sync` every five minutes. The job uses the stored refresh token, so it runs when the parent is signed out or the app is closed.
+The pilot uses a Vercel Schedule that calls `/api/cron/gmail-sync` every fifteen minutes. The job uses the stored refresh token, so it runs when the parent is signed out or the app is closed.
+
+Vercel Cron Jobs are a legacy feature. A five-minute Cron Job cannot deploy on Hobby. Schedules are available on Hobby and can call the same secured route.
 
 Each run:
 
@@ -23,14 +25,14 @@ Manual **Sync authorized mail** remains available as a troubleshooting action. N
 
 ## Hosting limits
 
-| Plan | Five-minute cron | Notes |
+| Plan | Schedule interval | Notes |
 | --- | --- | --- |
-| Vercel Hobby | No | Cron can run only once per day. A `*/5 * * * *` schedule fails deployment. |
-| Vercel Pro or Enterprise | Yes | Minimum interval is one minute. Function duration is sufficient for the pilot mailbox volume. |
+| Vercel Hobby | Every 15 minutes | Fixed 15-minute jitter window. 5,000 schedule runs per team per billing period. |
+| Vercel Pro or Enterprise | Every minute | Default jitter window is 1 minute. |
 
-The five-minute pilot schedule therefore requires a Vercel Pro or Enterprise project. Cron invocations count as ordinary Function usage.
+Hobby can run at most every 15 minutes. A `*/15 * * * *` schedule uses about 2,976 runs in a 31-day month, which stays under the 5,000-run Hobby limit. Function invocations also count against the ordinary Hobby allowance of 1 million per month. Hobby Functions may run up to 300 seconds, which matches the sync route.
 
-If the project is still on Hobby, keep the same secured route and trigger it every five minutes from an external scheduler until the project is on Pro. Do not weaken `CRON_SECRET` checks.
+Do not restore the legacy `crons` entry. On Hobby, a `*/5 * * * *` Cron Job fails deployment.
 
 ## Required configuration
 
@@ -38,10 +40,18 @@ If the project is still on Hobby, keep the same secured route and trigger it eve
 2. Apply `supabase/migrations/20261221010000_parent_notifications.sql` if that table is not already present, so reconnect and incoming notices can be stored.
 3. Add `CRON_SECRET` in Vercel for Production. Use a header-safe random string of at least 16 characters.
 4. Redeploy after setting `CRON_SECRET`. Vercel sends that value as `Authorization: Bearer …`.
-5. Confirm the project plan can run a five-minute cron.
+5. Confirm the production schedule `gmail-sync` appears under Observability, then Schedules.
 6. Existing Gmail environment variables remain required: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_TOKEN_ENCRYPTION_KEY`.
 
 No new Google OAuth client is required for scheduled sync. The existing `gmail.readonly` scope is enough for `history.list`.
+
+The path schedule keeps the public `/api/cron/gmail-sync` route, so the `CRON_SECRET` check stays required. A later private function target can hide that URL, but it is not required for the pilot.
+
+## Why not Supabase Cron or Gmail Pub/Sub for the pilot
+
+Supabase Cron can call the same route every five minutes on the Free plan, but the HTTP call goes through `pg_net`. The default timeout is a few seconds unless raised, the scheduler records success when the request is queued, Free projects pause after a week of low activity, and the bearer secret has to live in Vault. That is more moving parts than a Hobby Schedule for a personal pilot.
+
+Gmail Pub/Sub push is the commercial primary path. It needs a Google Cloud topic, a push subscription, watch renewal at least every seven days, and verification of push authenticity. Keep a scheduled sync as fallback if push is added later.
 
 ## Commercial scale: Gmail push plus scheduled fallback
 
@@ -52,13 +62,14 @@ For commercial volume, Gmail push notifications through Google Cloud Pub/Sub are
 3. Call `users.watch` for each connected mailbox, limited to `INBOX`.
 4. On each notification, run the same history sync used by the pilot.
 5. Renew each watch at least every seven days; daily renewal is safer.
-6. Keep the five-minute or slower scheduled sync as a fallback when a notification is missed or history expires.
+6. Keep the scheduled sync as a fallback when a notification is missed or history expires.
 
-Pub/Sub costs are usually small at pilot volume, but they add Google Cloud configuration, a public webhook, watch renewal, and verification of push authenticity. Scheduled Vercel sync is enough for the current pilot.
+Pub/Sub costs are usually small at pilot volume, but they add Google Cloud configuration, a public webhook, watch renewal, and verification of push authenticity. A Hobby Schedule is enough for the current pilot. If the project later moves to Pro, the same schedule can run every five minutes or every minute without changing the sync route.
 
 ## Costs
 
-- Vercel: one Function invocation every five minutes, plus Gmail and Sage work when new mail exists.
+- Vercel Schedules on Hobby: included within 5,000 runs per billing period. The fifteen-minute Gmail schedule uses about 3,000 of those runs.
+- Vercel Functions: one invocation per schedule run, plus Gmail and Sage work when new mail exists.
 - Gmail API: history listing is cheaper than repeated full mailbox searches. Quota is per Google Cloud project.
 - Sage: existing incoming-message processing still runs only when a new authorized message is imported.
 - Pub/Sub: additional Google Cloud usage only if push is enabled later.

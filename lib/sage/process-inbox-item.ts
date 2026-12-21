@@ -22,6 +22,7 @@ import { loadIncomingContext } from "@/lib/sage/incoming-context";
 import { isLiveProposal } from "@/lib/sage/proposal-lifecycle";
 import { parentDirectory } from "@/lib/messages/case-parents";
 import { resolveReceivingParent } from "@/lib/messages/receiving-parent";
+import { prepareOutgoingProposals } from "@/lib/messages/reply-recipient";
 import {
   inboundNarration,
   readIncomingCommunication,
@@ -844,7 +845,13 @@ export async function processInboundMessageForSage(
       storedFileNames: storedFiles.map((file) => file.filename),
       ownMessage: false,
     });
-    const itemPlan = { ...processed.plan, proposals: correctedPlan.proposals };
+    const proposalsWithRecipient = await prepareOutgoingProposals(admin as never, {
+      caseId: message.case_id,
+      senderId: visibleTo,
+      conversationId: conversation.id,
+      proposals: correctedPlan.proposals,
+    });
+    const itemPlan = { ...processed.plan, proposals: proposalsWithRecipient };
     const summary = correctIntakeText(intent.summary, {
       stored: storedFiles,
       failed: failedAttachments,

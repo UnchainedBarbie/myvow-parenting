@@ -143,14 +143,19 @@ export function passedBetweenParents(message: MessageRow): boolean {
   const status = (message.current_status ?? "").toLowerCase();
   if (NOT_PASSED.has(status)) return false;
   const delivery = (message.delivery_status ?? "").toLowerCase();
-  if (delivery === "pending" || delivery === "buffered" || delivery === "blocked") return false;
+  if (
+    delivery === "pending" ||
+    delivery === "sending" ||
+    delivery === "buffered" ||
+    delivery === "blocked" ||
+    delivery === "send_failed" ||
+    delivery === "transmission_uncertain"
+  ) {
+    return false;
+  }
   if (delivery === "delivered" || message.delivered_at != null) return true;
-  return (
-    status === "sent" ||
-    status === "received" ||
-    status === "delivered" ||
-    status === "approved"
-  );
+  if (delivery === "email_accepted") return true;
+  return status === "received" || status === "delivered";
 }
 
 function deliveryStatusWords(status: string): string | null {
@@ -162,7 +167,12 @@ function deliveryStatusWords(status: string): string | null {
     case "sent":
       return "Saved in Messages";
     case "pending":
-      return "Pending delivery";
+    case "sending":
+      return "Sending";
+    case "send_failed":
+      return "Send failed";
+    case "transmission_uncertain":
+      return "Transmission uncertain";
     case "buffered":
       return "Held before delivery";
     case "blocked":

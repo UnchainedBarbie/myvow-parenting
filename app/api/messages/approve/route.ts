@@ -5,7 +5,13 @@ import { ServerClient, Message, Header } from "postmark";
 import { waitUntil } from "@vercel/functions";
 import { parentDirectory } from "@/lib/messages/case-parents";
 import { receivingAddress, resolveReceivingParent } from "@/lib/messages/receiving-parent";
-import { announceIncomingMessage, announceSavedMessage } from "@/lib/messages/deliver-parent-message";
+import {
+  acceptedEmailFields,
+  announceIncomingMessage,
+  announceSavedMessage,
+  failedTransmissionFields,
+  uncertainTransmissionFields,
+} from "@/lib/messages/deliver-parent-message";
 import { reviewGate, reviewGateFailure } from "@/lib/messages/review-receipt";
 import {
   SEND_ATTEMPT_CONFLICT_MESSAGE,
@@ -228,8 +234,8 @@ export async function POST(request: NextRequest) {
       original_content,
       ai_rewritten_content,
       ai_rewritten: ai_rewritten_content.trim() !== original_content.trim(),
-      current_status: "sent",
-      delivery_status: "sent",
+      current_status: "pending",
+      delivery_status: "pending",
       delivered_at: null,
       intensity_score: score,
       intensity_flag: flag,
@@ -317,17 +323,19 @@ export async function POST(request: NextRequest) {
             threadId: null,
           })
         : { sent: false as const, skipped: true as const };
+      let transmitted = false;
       if (gmailSend.sent) {
         await admin
           .from("messages")
-          .update({
-            email_message_id: gmailSend.rfcMessageId,
-            delivery_status: "email_accepted",
-            delivered_at: null,
-          })
+          .update(acceptedEmailFields(gmailSend.rfcMessageId))
           .eq("id", (message as { id: string }).id);
+        transmitted = true;
       } else if (!gmailSend.skipped) {
         console.error("[messages/approve] Gmail send failed:", gmailSend.error);
+        await admin
+          .from("messages")
+          .update(gmailSend.uncertain ? uncertainTransmissionFields() : failedTransmissionFields())
+          .eq("id", (message as { id: string }).id);
       } else if (coparentEmail && ingestEmail) {
         const token = process.env.POSTMARK_SERVER_TOKEN;
         if (token) {
@@ -361,11 +369,7 @@ export async function POST(request: NextRequest) {
             await client.sendEmail(emailMessage);
             await admin
               .from("messages")
-              .update({
-                email_message_id: messageId,
-                delivery_status: "email_accepted",
-                delivered_at: null,
-              })
+              .update(acceptedEmailFields(messageId))
               .eq("id", (message as { id: string }).id);
             if (!emailThreadId) {
               await admin
@@ -373,13 +377,24 @@ export async function POST(request: NextRequest) {
                 .update({ email_thread_id: messageId })
                 .eq("id", conversation_id);
             }
+            transmitted = true;
           } catch (err) {
             console.error("[messages/approve] Postmark send failed:", err);
+            const detail = err instanceof Error ? err.message : "Email send failed.";
+            const uncertain = /timeout|network|fetch failed|ECONNRESET|503|429/i.test(detail);
+            await admin
+              .from("messages")
+              .update(uncertain ? uncertainTransmissionFields() : failedTransmissionFields())
+              .eq("id", (message as { id: string }).id);
           }
+        } else {
+          await admin.from("messages").update(failedTransmissionFields()).eq("id", (message as { id: string }).id);
         }
+      } else {
+        await admin.from("messages").update(failedTransmissionFields()).eq("id", (message as { id: string }).id);
       }
 
-      if (receiverCheck.ok) {
+      if (transmitted && receiverCheck.ok) {
         try {
           await announceIncomingMessage(admin, {
             caseId: case_id,
@@ -393,7 +408,7 @@ export async function POST(request: NextRequest) {
           // The message is saved. A retry of this attempt announces it again.
           console.error("[messages/approve] announce:", error);
         }
-      } else {
+      } else if (!receiverCheck.ok) {
         console.error(`[messages/approve] no receiving parent: ${receiverCheck.error}`);
       }
 

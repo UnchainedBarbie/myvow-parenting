@@ -1,5 +1,9 @@
 import { ServerClient, Message, Header } from "postmark";
 import { sendApprovedGmailMessage } from "@/lib/gmail/send";
+import { gmailGet } from "@/lib/gmail/api";
+import { accessTokenForConnection, loadGmailConnection } from "@/lib/gmail/connection";
+import { loadPreferredOutboundChannel } from "@/lib/communication/preferences";
+import { transmissionConfirmed } from "@/lib/messages/outgoing-lifecycle";
 import { sageChatEmailLink, sendNeutralMessageNotice } from "@/lib/notifications/neutral-email";
 import { ensureEvidenceRecord } from "@/lib/evidence/store";
 import type { getServiceRoleClient } from "@/lib/supabase/server";
@@ -37,14 +41,23 @@ export type SendProposal = {
   recipient_name?: string | null;
   recipient_email?: string | null;
   subject?: string | null;
+  delivery_status?: string | null;
+  delivered_at?: string | null;
 };
 
 export function messageSendDecision(
   proposal: SendProposal,
   now = Date.now()
-): "send" | "already_sent" | "in_progress" {
-  if (proposal.executed === true) return "already_sent";
-  if ((proposal.result_message_id ?? "").trim()) return "already_sent";
+): "send" | "already_sent" | "in_progress" | "reconcile" {
+  const delivery = (proposal.delivery_status ?? "").trim().toLowerCase();
+  if (delivery === "email_accepted" || (delivery === "delivered" && (proposal.delivered_at ?? "").trim())) {
+    return "already_sent";
+  }
+  if (delivery === "transmission_uncertain") return "reconcile";
+  if (delivery === "send_failed") return "send";
+  if (proposal.executed === true && (proposal.result_message_id ?? "").trim() && delivery !== "send_failed") {
+    return delivery === "sent" || !delivery ? "reconcile" : "already_sent";
+  }
   const claim = (proposal.send_claim_at ?? "").trim();
   if (claim) {
     const at = Date.parse(claim);
@@ -78,8 +91,8 @@ export function parentMessageFields(input: {
     original_content: input.body,
     ai_rewritten_content: input.body,
     ai_rewritten: false,
-    current_status: "sent",
-    delivery_status: "sent",
+    current_status: "pending",
+    delivery_status: "pending",
     delivered_at: null,
     recipient_email: input.recipientEmail,
     intensity_score: intensity.score,
@@ -92,9 +105,26 @@ export function parentMessageFields(input: {
 /** Postmark accepted the send. This is not mailbox delivery, so delivered_at stays empty. */
 export function acceptedEmailFields(emailMessageId: string): Record<string, unknown> {
   return {
+    current_status: "sent",
     delivery_status: "email_accepted",
     delivered_at: null,
     email_message_id: emailMessageId,
+  };
+}
+
+export function failedTransmissionFields(): Record<string, unknown> {
+  return {
+    current_status: "pending",
+    delivery_status: "send_failed",
+    delivered_at: null,
+  };
+}
+
+export function uncertainTransmissionFields(): Record<string, unknown> {
+  return {
+    current_status: "pending",
+    delivery_status: "transmission_uncertain",
+    delivered_at: null,
   };
 }
 
@@ -200,7 +230,7 @@ async function savedProposalMessage(
 ): Promise<{
   id: string;
   conversationId: string | null;
-  deliveryStatus: "sent" | "email_accepted" | "delivered";
+  deliveryStatus: string;
 } | null> {
   const { data, error } = await admin
     .from("messages")
@@ -218,12 +248,7 @@ async function savedProposalMessage(
   return {
     id: row.id,
     conversationId: (row.conversation_id ?? "").trim() || null,
-    deliveryStatus:
-      row.delivery_status === "email_accepted"
-        ? "email_accepted"
-        : row.delivery_status === "delivered"
-          ? "delivered"
-          : "sent",
+    deliveryStatus: (row.delivery_status ?? "pending").trim() || "pending",
   };
 }
 
@@ -606,6 +631,189 @@ export async function linkUnassignedParentMessages(admin: Admin, caseId: string)
   }
 }
 
+async function transmitSavedMessage(
+  admin: Admin,
+  input: {
+    caseId: string;
+    senderId: string;
+    messageId: string;
+    conversationId: string;
+    recipientEmail: string;
+    body: string;
+    subject: string;
+    emailThreadId: string | null;
+  }
+): Promise<{
+  status: "email_accepted" | "send_failed" | "transmission_uncertain";
+  emailMessageId?: string | null;
+  error?: string | null;
+  channel?: string | null;
+  address?: string | null;
+}> {
+  await ensureEvidenceRecord(admin, {
+    caseId: input.caseId,
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    sourceStatus: "stored_text_only",
+  });
+  const gmailSend = await sendApprovedGmailMessage(admin, {
+    userId: input.senderId,
+    caseId: input.caseId,
+    messageId: input.messageId,
+    conversationId: input.conversationId,
+    to: input.recipientEmail,
+    subject: input.subject,
+    body: input.body,
+    inReplyTo: input.emailThreadId,
+    threadId: null,
+  });
+  if (gmailSend.sent) {
+    return {
+      status: "email_accepted",
+      emailMessageId: gmailSend.rfcMessageId,
+      channel: "Gmail",
+      address: gmailSend.fromAddress,
+    };
+  }
+  if (!gmailSend.skipped) {
+    return {
+      status: gmailSend.uncertain ? "transmission_uncertain" : "send_failed",
+      error: gmailSend.error,
+      channel: "Gmail",
+      address: gmailSend.fromAddress ?? null,
+    };
+  }
+  const { data: caseRow } = await admin.from("cases").select("ingest_email").eq("id", input.caseId).maybeSingle();
+  const ingestEmail = ((caseRow as { ingest_email?: string | null } | null)?.ingest_email ?? "").trim();
+  const token = process.env.POSTMARK_SERVER_TOKEN;
+  if (!token || !ingestEmail) {
+    return {
+      status: "send_failed",
+      error: "No sending channel is available for this message.",
+      channel: null,
+      address: null,
+    };
+  }
+  const emailMessageId = `<msg-${input.messageId}@myvow.in>`;
+  const headers: { Name: string; Value: string }[] = [{ Name: "Message-ID", Value: emailMessageId }];
+  if (input.emailThreadId) {
+    headers.push({ Name: "In-Reply-To", Value: input.emailThreadId });
+    headers.push({ Name: "References", Value: input.emailThreadId });
+  }
+  try {
+    const client = new ServerClient(token);
+    const email = new Message(
+      ingestEmail,
+      input.subject,
+      undefined,
+      input.body,
+      input.recipientEmail,
+      undefined,
+      undefined,
+      ingestEmail,
+      undefined,
+      undefined,
+      undefined,
+      headers.map((header) => new Header(header.Name, header.Value)),
+      undefined,
+      undefined
+    );
+    await client.sendEmail(email);
+    if (!input.emailThreadId) {
+      await admin.from("conversations").update({ email_thread_id: emailMessageId }).eq("id", input.conversationId);
+    }
+    return {
+      status: "email_accepted",
+      emailMessageId,
+      channel: "MyVow email",
+      address: ingestEmail,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Email send failed.";
+    const uncertain = /timeout|network|fetch failed|ECONNRESET|503|429/i.test(message);
+    return {
+      status: uncertain ? "transmission_uncertain" : "send_failed",
+      error: message,
+      channel: "MyVow email",
+      address: ingestEmail,
+    };
+  }
+}
+
+async function reconcileSavedTransmission(
+  admin: Admin,
+  input: { caseId: string; senderId: string; messageId: string }
+): Promise<"sent" | "send_failed" | "transmission_uncertain"> {
+  const saved = await admin
+    .from("messages")
+    .select("id, delivery_status, delivered_at, email_message_id")
+    .eq("id", input.messageId)
+    .maybeSingle();
+  const row = (saved.data ?? null) as {
+    delivery_status?: string | null;
+    delivered_at?: string | null;
+    email_message_id?: string | null;
+  } | null;
+  if (transmissionConfirmed({ deliveryStatus: row?.delivery_status, deliveredAt: row?.delivered_at })) {
+    return "sent";
+  }
+  const record = await admin.from("evidence_records").select("id").eq("message_id", input.messageId).maybeSingle();
+  if (record.data?.id) {
+    const captured = await admin
+      .from("evidence_sources")
+      .select("id, rfc_message_id")
+      .eq("evidence_record_id", record.data.id)
+      .eq("source_status", "captured_original")
+      .limit(1);
+    if (((captured.data ?? []) as unknown[]).length > 0) {
+      const rfc = ((captured.data ?? [])[0] as { rfc_message_id?: string | null }).rfc_message_id;
+      await admin.from("messages").update(acceptedEmailFields(rfc || `<msg-${input.messageId}@myvow.in>`)).eq("id", input.messageId);
+      return "sent";
+    }
+    const events = await admin
+      .from("evidence_events")
+      .select("event_type")
+      .eq("evidence_record_id", record.data.id)
+      .in("event_type", ["transmission", "transmission_failed", "transmission_uncertain"]);
+    const types = ((events.data ?? []) as { event_type?: string | null }[]).map((event) => event.event_type);
+    if (types.includes("transmission")) {
+      await admin
+        .from("messages")
+        .update(acceptedEmailFields((row?.email_message_id ?? "").trim() || `<msg-${input.messageId}@myvow.in>`))
+        .eq("id", input.messageId);
+      return "sent";
+    }
+  }
+  const preferred = await loadPreferredOutboundChannel(admin, input.senderId, input.caseId);
+  const connection = await loadGmailConnection(admin, input.senderId, input.caseId);
+  const gmailReady = Boolean(connection && !("missing" in connection) && connection.status === "connected");
+  if (preferred === "existing_ingest" || !gmailReady) {
+    if ((row?.delivery_status ?? "") === "send_failed") return "send_failed";
+    if ((row?.delivery_status ?? "") === "pending") {
+      await admin.from("messages").update(failedTransmissionFields()).eq("id", input.messageId);
+      return "send_failed";
+    }
+    return "transmission_uncertain";
+  }
+  const token = await accessTokenForConnection(admin, connection as Exclude<typeof connection, null | { missing: true }>);
+  if ("expired" in token) return "transmission_uncertain";
+  try {
+    const rfc = `msg-${input.messageId}@myvow.in`;
+    const list = await gmailGet<{ messages?: { id: string }[] }>(
+      token.accessToken,
+      `messages?${new URLSearchParams({ q: `rfc822msgid:${rfc}`, maxResults: "1" })}`
+    );
+    if ((list.messages ?? []).length > 0) {
+      await admin.from("messages").update(acceptedEmailFields(`<${rfc}>`)).eq("id", input.messageId);
+      return "sent";
+    }
+    await admin.from("messages").update(failedTransmissionFields()).eq("id", input.messageId);
+    return "send_failed";
+  } catch {
+    return "transmission_uncertain";
+  }
+}
+
 export async function deliverParentMessage(
   admin: Admin,
   input: {
@@ -625,17 +833,36 @@ export async function deliverParentMessage(
     runInBackground?: (task: Promise<unknown>) => void;
     /** Test seam for the Sage reading of the new message. */
     readMessage?: typeof processInboundMessageForSage;
+    /** Test seam for the provider send. */
+    transmit?: (input: {
+      messageId: string;
+      conversationId: string;
+      recipientEmail: string;
+      body: string;
+      subject: string;
+    }) => Promise<{
+      status: "email_accepted" | "send_failed" | "transmission_uncertain";
+      emailMessageId?: string | null;
+      error?: string | null;
+      channel?: string | null;
+      address?: string | null;
+    }>;
   }
 ): Promise<
   | {
       ok: true;
       messageId: string;
-      deliveryStatus: "sent" | "email_accepted" | "delivered";
+      deliveryStatus: string;
       recipientEmail: string;
       recipientUserId: string | null;
       /** False when this call found the message already saved. */
       created: boolean;
       attachment: AttachmentOutcome;
+      transmissionStatus: "sent" | "send_failed" | "transmission_uncertain";
+      sendError: string | null;
+      sendingChannel: string | null;
+      sendingAddress: string | null;
+      sentAt: string | null;
     }
   | { ok: false; status: number; message: string; code?: string }
 > {
@@ -650,19 +877,29 @@ export async function deliverParentMessage(
 
   const proposalId = (input.proposalId ?? "").trim();
   const replaySaved = async (
-    existing: NonNullable<Awaited<ReturnType<typeof savedProposalMessage>>>
+    existing: NonNullable<Awaited<ReturnType<typeof savedProposalMessage>>>,
+    extra?: {
+      transmissionStatus?: "sent" | "send_failed" | "transmission_uncertain";
+      sendError?: string | null;
+      sendingChannel?: string | null;
+      sendingAddress?: string | null;
+      sentAt?: string | null;
+    }
   ) => {
-    try {
-      await announceSavedMessage(admin, {
-        caseId: input.caseId,
-        senderId: input.senderId,
-        messageId: existing.id,
-        conversationId: existing.conversationId,
-        runInBackground: input.runInBackground,
-        readMessage: input.readMessage,
-      });
-    } catch (error) {
-      console.error("[deliver-parent-message] announce on retry:", error);
+    const confirmed = transmissionConfirmed({ deliveryStatus: existing.deliveryStatus });
+    if (confirmed) {
+      try {
+        await announceSavedMessage(admin, {
+          caseId: input.caseId,
+          senderId: input.senderId,
+          messageId: existing.id,
+          conversationId: existing.conversationId,
+          runInBackground: input.runInBackground,
+          readMessage: input.readMessage,
+        });
+      } catch (error) {
+        console.error("[deliver-parent-message] announce on retry:", error);
+      }
     }
     return {
       ok: true as const,
@@ -672,11 +909,87 @@ export async function deliverParentMessage(
       recipientUserId: null as string | null,
       created: false,
       attachment: await savedAttachmentOutcome(admin, existing.id, input.attachment ?? null),
+      transmissionStatus:
+        extra?.transmissionStatus ??
+        (confirmed
+          ? ("sent" as const)
+          : existing.deliveryStatus === "send_failed"
+            ? ("send_failed" as const)
+            : ("transmission_uncertain" as const)),
+      sendError: extra?.sendError ?? (confirmed ? null : "The earlier send has not been confirmed."),
+      sendingChannel: extra?.sendingChannel ?? null,
+      sendingAddress: extra?.sendingAddress ?? null,
+      sentAt: extra?.sentAt ?? null,
     };
+  };
+  const finishExisting = async (
+    existing: NonNullable<Awaited<ReturnType<typeof savedProposalMessage>>>
+  ) => {
+    if (transmissionConfirmed({ deliveryStatus: existing.deliveryStatus })) {
+      return replaySaved(existing);
+    }
+    if (
+      existing.deliveryStatus === "transmission_uncertain" ||
+      existing.deliveryStatus === "pending" ||
+      existing.deliveryStatus === "sending" ||
+      existing.deliveryStatus === "sent"
+    ) {
+      const reconciled = await reconcileSavedTransmission(admin, {
+        caseId: input.caseId,
+        senderId: input.senderId,
+        messageId: existing.id,
+      });
+      if (reconciled === "sent") {
+        return replaySaved({ ...existing, deliveryStatus: "email_accepted" });
+      }
+      if (reconciled === "transmission_uncertain") {
+        return replaySaved({ ...existing, deliveryStatus: "transmission_uncertain" });
+      }
+    }
+    const retrySubject = (input.subject ?? "").trim() || "Message";
+    await admin.from("messages").update({ delivery_status: "sending", current_status: "pending" }).eq("id", existing.id);
+    const retried = input.transmit
+      ? await input.transmit({
+          messageId: existing.id,
+          conversationId: existing.conversationId ?? "",
+          recipientEmail,
+          body,
+          subject: retrySubject,
+        })
+      : await transmitSavedMessage(admin, {
+          caseId: input.caseId,
+          senderId: input.senderId,
+          messageId: existing.id,
+          conversationId: existing.conversationId ?? "",
+          recipientEmail,
+          body,
+          subject: retrySubject,
+          emailThreadId: null,
+        });
+    if (retried.status === "email_accepted" && retried.emailMessageId) {
+      await admin.from("messages").update(acceptedEmailFields(retried.emailMessageId)).eq("id", existing.id);
+    } else if (retried.status === "transmission_uncertain") {
+      await admin.from("messages").update(uncertainTransmissionFields()).eq("id", existing.id);
+    } else {
+      await admin.from("messages").update(failedTransmissionFields()).eq("id", existing.id);
+    }
+    return replaySaved(
+      {
+        ...existing,
+        deliveryStatus: retried.status === "email_accepted" ? "email_accepted" : retried.status,
+      },
+      {
+        transmissionStatus: retried.status === "email_accepted" ? "sent" : retried.status,
+        sendError: retried.status === "email_accepted" ? null : retried.error ?? "The message was not confirmed as sent.",
+        sendingChannel: retried.channel ?? null,
+        sendingAddress: retried.address ?? null,
+        sentAt: retried.status === "email_accepted" ? new Date().toISOString() : null,
+      }
+    );
   };
   if (proposalId) {
     const existing = await savedProposalMessage(admin, input.caseId, proposalId);
-    if (existing) return replaySaved(existing);
+    if (existing) return finishExisting(existing);
   }
 
   const directory = await parentDirectory(admin, input.caseId, input.senderId);
@@ -740,7 +1053,7 @@ export async function deliverParentMessage(
   let inserted = await admin.from("messages").insert(fields).select("id").single();
   if (proposalId && inserted.error && isProposalIdConflict(inserted.error)) {
     const existing = await savedProposalMessage(admin, input.caseId, proposalId);
-    if (existing) return replaySaved(existing);
+    if (existing) return finishExisting(existing);
     return { ok: false, status: 409, message: "This message was already sent." };
   }
   for (let attempt = 0; attempt < 2 && inserted.error; attempt += 1) {
@@ -780,107 +1093,65 @@ export async function deliverParentMessage(
   } else if (preflight.action === "send_without_file_acknowledged") {
     attachment = { status: "omitted_acknowledged", fileName: preflight.fileName, reason: preflight.reason };
   }
-  try {
-    await announceIncomingMessage(admin, {
-      caseId: input.caseId,
-      conversationId: conversation.id,
-      messageId,
-      recipientUserId: recipient.userId,
-      senderName: directory.senderName,
-      runInBackground: input.runInBackground,
-      readMessage: input.readMessage,
-    });
-  } catch (error) {
-    // The message is saved. A retry announces it again.
-    console.error("[deliver-parent-message] announce:", error);
-  }
-  let deliveryStatus: "sent" | "email_accepted" | "delivered" = "sent";
-
-  const { data: caseRow } = await admin
-    .from("cases")
-    .select("ingest_email")
-    .eq("id", input.caseId)
-    .maybeSingle();
-  const ingestEmail = ((caseRow as { ingest_email?: string | null } | null)?.ingest_email ?? "").trim();
-  const token = process.env.POSTMARK_SERVER_TOKEN;
-  await ensureEvidenceRecord(admin, {
-    caseId: input.caseId,
-    conversationId: conversation.id,
-    messageId,
-    sourceStatus: "stored_text_only",
-  });
-  const gmailSend = await sendApprovedGmailMessage(admin, {
-    userId: input.senderId,
-    caseId: input.caseId,
-    messageId,
-    conversationId: conversation.id,
-    to: recipientEmail,
-    subject:
-      (input.subject ?? "").trim() ||
-      (conversation.emailThreadId ? `Re: ${conversation.subject}` : conversation.subject) ||
-      "Message",
-    body,
-    inReplyTo: conversation.emailThreadId,
-    threadId: null,
-  });
-  if (gmailSend.sent) {
-    await admin.from("messages").update(acceptedEmailFields(gmailSend.rfcMessageId)).eq("id", messageId);
-    deliveryStatus = "email_accepted";
-  } else if (!gmailSend.skipped) {
-    console.error("[deliver-parent-message] Gmail send failed:", gmailSend.error);
-  } else if (token && ingestEmail && conversation) {
-    const emailMessageId = `<msg-${messageId}@myvow.in>`;
-    const subject =
-      (input.subject ?? "").trim() ||
-      (conversation.emailThreadId ? `Re: ${conversation.subject}` : conversation.subject) ||
-      "Message";
-    const headers: { Name: string; Value: string }[] = [
-      { Name: "Message-ID", Value: emailMessageId },
-    ];
-    if (conversation.emailThreadId) {
-      headers.push({ Name: "In-Reply-To", Value: conversation.emailThreadId });
-      headers.push({ Name: "References", Value: conversation.emailThreadId });
-    }
-    try {
-      const client = new ServerClient(token);
-      const email = new Message(
-        ingestEmail,
-        subject,
-        undefined,
-        body,
+  const subject =
+    (input.subject ?? "").trim() ||
+    (conversation.emailThreadId ? `Re: ${conversation.subject}` : conversation.subject) ||
+    "Message";
+  await admin.from("messages").update({ delivery_status: "sending", current_status: "pending" }).eq("id", messageId);
+  const transmitted = input.transmit
+    ? await input.transmit({
+        messageId,
+        conversationId: conversation.id,
         recipientEmail,
-        undefined,
-        undefined,
-        ingestEmail,
-        undefined,
-        undefined,
-        undefined,
-        headers.map((header) => new Header(header.Name, header.Value)),
-        undefined,
-        undefined
-      );
-      await client.sendEmail(email);
-      await admin.from("messages").update(acceptedEmailFields(emailMessageId)).eq("id", messageId);
-      if (!conversation.emailThreadId) {
-        await admin
-          .from("conversations")
-          .update({ email_thread_id: emailMessageId })
-          .eq("id", conversation.id);
-      }
-      deliveryStatus = "email_accepted";
+        body,
+        subject,
+      })
+    : await transmitSavedMessage(admin, {
+        caseId: input.caseId,
+        senderId: input.senderId,
+        messageId,
+        conversationId: conversation.id,
+        recipientEmail,
+        body,
+        subject,
+        emailThreadId: conversation.emailThreadId,
+      });
+  if (transmitted.status === "email_accepted" && transmitted.emailMessageId) {
+    await admin.from("messages").update(acceptedEmailFields(transmitted.emailMessageId)).eq("id", messageId);
+  } else if (transmitted.status === "transmission_uncertain") {
+    await admin.from("messages").update(uncertainTransmissionFields()).eq("id", messageId);
+  } else {
+    await admin.from("messages").update(failedTransmissionFields()).eq("id", messageId);
+  }
+  if (transmitted.status === "email_accepted") {
+    try {
+      await announceIncomingMessage(admin, {
+        caseId: input.caseId,
+        conversationId: conversation.id,
+        messageId,
+        recipientUserId: recipient.userId,
+        senderName: directory.senderName,
+        runInBackground: input.runInBackground,
+        readMessage: input.readMessage,
+      });
     } catch (error) {
-      console.error("[deliver-parent-message] Postmark send failed:", error);
+      console.error("[deliver-parent-message] announce:", error);
     }
   }
 
   return {
     ok: true,
     messageId,
-    deliveryStatus,
+    deliveryStatus: transmitted.status === "email_accepted" ? "email_accepted" : transmitted.status,
     recipientEmail,
     recipientUserId: recipient.userId,
     created: true,
     attachment,
+    transmissionStatus: transmitted.status === "email_accepted" ? "sent" : transmitted.status,
+    sendError: transmitted.status === "email_accepted" ? null : transmitted.error ?? "The message was not confirmed as sent.",
+    sendingChannel: transmitted.channel ?? null,
+    sendingAddress: transmitted.address ?? null,
+    sentAt: transmitted.status === "email_accepted" ? new Date().toISOString() : null,
   };
 }
 

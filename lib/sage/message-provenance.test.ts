@@ -310,21 +310,28 @@ async function main() {
       { type: "reply_coparent", recipient_email: "kevin@example.com", draft: "Hi" },
       { type: "calendar_update" },
       { type: "reply_coparent", recipient_email: "", draft: "No address" },
-      { type: "reply_coparent", recipient_email: "kevin@example.com", draft: "Sent", executed: true },
+      {
+        type: "reply_coparent",
+        recipient_email: "kevin@example.com",
+        draft: "Sent",
+        executed: true,
+        result_message_id: "msg-1",
+        delivery_status: "email_accepted",
+      },
     ];
     const withReview = routeApprovals([0, 1, 2, 3], proposals, true);
-    assert.deepEqual(withReview.review, [0]);
-    assert.deepEqual(withReview.direct, [1, 2]);
+    assert.deepEqual(withReview.review, [0, 2]);
+    assert.deepEqual(withReview.direct, [1]);
     assert.deepEqual(withReview.held, [3]);
 
     const withoutReview = routeApprovals([0, 1, 2, 3], proposals, false);
     assert.deepEqual(withoutReview.review, []);
-    assert.deepEqual(withoutReview.direct, [1, 2]);
-    assert.deepEqual(withoutReview.held, [0, 3], "a message is held where no review can run");
+    assert.deepEqual(withoutReview.direct, [1]);
+    assert.deepEqual(withoutReview.held, [0, 2, 3], "a message is held where no review can run");
     for (const routing of [withReview, withoutReview]) {
       for (const index of routing.direct) {
         assert.equal(
-          proposals[index].type === "reply_coparent" && Boolean(proposals[index].recipient_email),
+          proposals[index].type === "reply_coparent",
           false,
           "a sendable message never reaches direct approval"
         );
@@ -344,7 +351,7 @@ async function main() {
     }
     const drawer = read("components/sage/talk-to-sage-drawer.tsx");
     assert.doesNotMatch(drawer, /reviewSends/, "the drawer cannot review, so it never offers a send");
-    assert.match(drawer, /p\.type === "reply_coparent" && \(p\.recipient_email \?\? ""\)\.trim\(\)\) return/);
+    assert.match(drawer, /p\.type === "reply_coparent"\) return/);
 
     // The server refuses a message send that has no review proof.
     const route = read("app/api/sage-inbox/route.ts");

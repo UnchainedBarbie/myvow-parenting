@@ -219,8 +219,8 @@ const fields = parentMessageFields({
   recipientEmail: "kevin@example.com",
 });
 assert.equal(fields.direction, "outgoing");
-assert.equal(fields.current_status, "sent");
-assert.equal(fields.delivery_status, "sent");
+assert.equal(fields.current_status, "pending");
+assert.equal(fields.delivery_status, "pending");
 assert.equal(fields.delivered_at, null);
 assert.equal(fields.recipient_email, "kevin@example.com");
 assert.equal(fields.sage_proposal_id, undefined);
@@ -245,7 +245,7 @@ assert.equal(
     selfForward: false,
     sageOrJournal: false,
   }).include,
-  true
+  false
 );
 const accepted = acceptedEmailFields("<msg-1@myvow.in>");
 assert.equal(accepted.delivery_status, "email_accepted");
@@ -277,12 +277,16 @@ assert.equal(
 
 assert.equal(messageSendDecision({ draft: "Ashley has an appointment." }), "send");
 assert.equal(
-  messageSendDecision({ executed: true, result_message_id: "msg-1" }),
+  messageSendDecision({ executed: true, result_message_id: "msg-1", delivery_status: "email_accepted" }),
   "already_sent"
 );
 assert.equal(
-  messageSendDecision({ result_message_id: "msg-1" }),
-  "already_sent"
+  messageSendDecision({ result_message_id: "msg-1", delivery_status: "send_failed" }),
+  "send"
+);
+assert.equal(
+  messageSendDecision({ executed: true, result_message_id: "msg-1" }),
+  "reconcile"
 );
 assert.equal(
   messageSendDecision({ send_claim_at: "2026-10-21T18:00:30.000Z" }, Date.parse("2026-10-21T18:00:40.000Z")),

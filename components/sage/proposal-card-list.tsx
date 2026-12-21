@@ -28,7 +28,15 @@ import {
 } from "@/lib/sage/proposal-kind";
 import type { SageItem, SageProposal } from "./proposal-types";
 import { isSupersededProposal } from "@/lib/sage/proposal-lifecycle";
-import { parentDeliveryLabel, parentDeliveryKind } from "@/lib/messages/parent-message-visibility";
+import {
+  canRetryOutgoing,
+  civilCommunicatorReviewLabel,
+  outgoingLifecycle,
+  outgoingMessageCaption,
+  outgoingStatusLabel,
+} from "@/lib/messages/outgoing-lifecycle";
+import { SageOriginalMessage } from "@/components/sage/sage-original-message";
+import { originalActionLabel } from "@/lib/sage/original-message";
 import {
   calendarCardDate,
   canUndo,
@@ -81,25 +89,24 @@ export type ProposalCardListProps = {
   className?: string;
 };
 
-function sentMessageLabel(proposal: SageProposal): string {
-  const iso = proposal.executed_at || proposal.approved_at;
-  const when = iso ? new Date(iso) : null;
-  const time =
-    when && !Number.isNaN(when.getTime())
-      ? when.toLocaleString(undefined, {
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })
-      : null;
-  const state = parentDeliveryLabel(
-    parentDeliveryKind({
-      deliveryStatus: proposal.delivery_status,
-      deliveredAt: proposal.delivered_at,
-    })
-  );
-  return time ? `Sent ${time} · ${state}` : `Sent · ${state}`;
+function formatWhen(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return null;
+  return when.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function statusBadgeClass(status: ReturnType<typeof outgoingLifecycle>): string {
+  if (status === "sent") return "bg-[#E7F0E4] text-[#3F5C38]";
+  if (status === "send_failed") return "bg-[#F8E8E6] text-[#8A3B34]";
+  if (status === "transmission_uncertain" || status === "sending") return "bg-[#FDF6E3] text-[#8A6A2F]";
+  if (status === "approved") return "bg-[#EEF2E9] text-[#5B7A52]";
+  return "bg-[#F2F5EF] text-[#5B7A52]";
 }
 
 export function ProposalCardList({
@@ -196,10 +203,7 @@ export function ProposalCardList({
     const [index, ...rest] = queue;
     const proposal = proposals[index];
     if (!proposal) return;
-    if (
-      proposal.type === "reply_coparent" &&
-      (proposal.executed === true || (proposal.result_message_id ?? "").trim().length > 0)
-    ) {
+    if (proposal.type === "reply_coparent" && outgoingLifecycle(proposal) === "sent") {
       return;
     }
     const body = proposalMessageText(proposal);
@@ -323,8 +327,8 @@ export function ProposalCardList({
           const waived = isWaived(p);
           const executed = p.executed === true;
           const savedMessageId = (p.result_message_id ?? "").trim();
-          const sentMessage =
-            p.type === "reply_coparent" && (savedMessageId.length > 0 || executed);
+          const outgoing = p.type === "reply_coparent" ? outgoingLifecycle(p) : null;
+          const sentMessage = outgoing === "sent";
           const done = isCalendarUpdateProposal(p.type)
             ? isCommitted(p)
             : p.type === "reply_coparent"
@@ -339,12 +343,20 @@ export function ProposalCardList({
           const rowBusy = busyKey === `${itemId}:${idx}` || itemBusy;
           const formPending =
             isFormExecuteProposal(p.type) && !done && !waived && !blocked;
-          const showUndoOnly = canUndo(p) && !formPending && !sentMessage;
-          const sendable = p.type === "reply_coparent" && Boolean((p.recipient_email ?? "").trim());
+          const sendable = p.type === "reply_coparent" && (outgoing === "draft" || outgoing === "approved" || outgoing === "send_failed");
+          const showUndo = canUndo(p) && !formPending && outgoing !== "sent";
+          const showUndoOnly = showUndo && !sendable;
+          const retrySend = p.type === "reply_coparent" && canRetryOutgoing(p);
           // A message on a surface that cannot run the review is shown, never approved or sent from here.
-          const heldMessage = sendable && !reviewSends && !done;
-          // Once a message is sent its text is whatever the parent approved, so no author is claimed.
-          const originLabel = p.type === "reply_coparent" && !done ? draftOriginLabel(p) : null;
+          const heldMessage = p.type === "reply_coparent" && !reviewSends && !done;
+          const originLabel =
+            p.type === "reply_coparent"
+              ? outgoing && outgoing !== "draft"
+                ? outgoingMessageCaption(outgoing)
+                : draftOriginLabel(p)
+              : null;
+          const sentAt = formatWhen(p.sent_at);
+          const civilLabel = civilCommunicatorReviewLabel(p.civil_review_status);
 
           return (
             <li
@@ -413,7 +425,11 @@ export function ProposalCardList({
                       {sendable
                         ? cardSend?.index === idx && cardSend.sending
                           ? "Sending…"
-                          : "Send"
+                          : retrySend
+                            ? "Retry send"
+                            : outgoing === "approved"
+                              ? "Send"
+                              : "Send"
                         : "✓"}
                     </button>
                   )}
@@ -432,21 +448,32 @@ export function ProposalCardList({
                       ✏️
                     </button>
                   )}
-                  <button
-                    type="button"
-                    title={sendable ? "Cancel" : "Dismiss"}
-                    aria-label={sendable ? "Cancel message" : "Dismiss"}
-                    disabled={rowBusy}
-                    className={cn(
-                      "inline-flex h-6 items-center justify-center rounded-full text-[11px]",
-                      sendable ? "px-2" : "w-6",
-                      "border border-[#D5D0C6] bg-white text-foreground-secondary hover:bg-[#F2F5EF]",
-                      "disabled:opacity-40 disabled:cursor-not-allowed"
-                    )}
-                    onClick={() => onDismiss([idx])}
-                  >
-                    {sendable ? "Cancel" : "✗"}
-                  </button>
+                  {showUndo ? (
+                    <button
+                      type="button"
+                      className="mt-0.5 shrink-0 text-[10px] text-[#5B7A52] hover:underline disabled:opacity-40"
+                      disabled={rowBusy}
+                      onClick={() => onUndo(idx)}
+                    >
+                      Undo
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      title={sendable ? "Cancel" : "Dismiss"}
+                      aria-label={sendable ? "Cancel message" : "Dismiss"}
+                      disabled={rowBusy}
+                      className={cn(
+                        "inline-flex h-6 items-center justify-center rounded-full text-[11px]",
+                        sendable ? "px-2" : "w-6",
+                        "border border-[#D5D0C6] bg-white text-foreground-secondary hover:bg-[#F2F5EF]",
+                        "disabled:opacity-40 disabled:cursor-not-allowed"
+                      )}
+                      onClick={() => onDismiss([idx])}
+                    >
+                      {sendable ? "Cancel" : "✗"}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -455,7 +482,17 @@ export function ProposalCardList({
                   <span className="inline-flex items-center rounded-full bg-[#EEF2E9] px-2 py-0.5 text-[10px] font-medium text-[#5B7A52]">
                     {proposalTypeLabel(p.type, p)}
                   </span>
-                  {!historical && done ? (
+                  {!historical && p.type === "reply_coparent" && outgoing ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium",
+                        statusBadgeClass(outgoing)
+                      )}
+                      data-testid="outgoing-status-badge"
+                    >
+                      {outgoingStatusLabel(outgoing)}
+                    </span>
+                  ) : !historical && done ? (
                     <span className="text-[11px] text-[#3D3D3D]">
                       {isLogExpenseProposal(p.type)
                         ? "✓ done"
@@ -465,13 +502,19 @@ export function ProposalCardList({
                             : "✓ done · added to calendar"
                           : isLogDocumentProposal(p.type)
                             ? "✓ filed"
-                            : p.type === "reply_coparent"
-                              ? sentMessageLabel(p)
-                              : "✓ done"}
+                            : "✓ done"}
                     </span>
                   ) : !historical && approved && !formPending ? (
                     <span className="text-[10px] font-medium text-[#5B7A52]">
                       ✓ approved
+                    </span>
+                  ) : null}
+                  {!historical && civilLabel ? (
+                    <span
+                      className="inline-flex items-center rounded-full bg-[#F2F5EF] px-2 py-0.5 text-[10px] font-medium text-[#5B7A52]"
+                      data-testid="civil-review-badge"
+                    >
+                      {civilLabel}
                     </span>
                   ) : null}
                   {!historical &&
@@ -508,6 +551,15 @@ export function ProposalCardList({
                     {p.subject ? ` · ${p.subject}` : ""}
                   </p>
                 ) : null}
+                {p.type === "reply_coparent" && (p.sending_channel || p.sending_address) ? (
+                  <p className="text-[11px] leading-snug text-foreground-secondary break-words">
+                    From: {p.sending_channel || "Communication channel"}
+                    {p.sending_address ? ` · ${p.sending_address}` : ""}
+                  </p>
+                ) : null}
+                {p.type === "reply_coparent" && sentMessage && sentAt ? (
+                  <p className="text-[11px] leading-snug text-foreground-secondary">Sent {sentAt}</p>
+                ) : null}
                 {p.type === "reply_coparent" && p.attached_file_name ? (
                   <p
                     className="text-[11px] leading-snug text-foreground-secondary break-words"
@@ -537,7 +589,7 @@ export function ProposalCardList({
                     Not verified against your request. Nothing is sent until you approve it.
                   </p>
                 ) : null}
-                {sendable && !done && !historical ? (
+                {sendable && !done && !historical && outgoing === "draft" ? (
                   <p
                     className="text-[10px] font-semibold uppercase tracking-wide text-[#8A8A8A]"
                     data-testid="outbound-final-text-label"
@@ -584,6 +636,21 @@ export function ProposalCardList({
                       </Button>
                     </div>
                   </div>
+                ) : null}
+                {p.type === "reply_coparent" && (outgoing === "send_failed" || outgoing === "transmission_uncertain") && (p.send_error ?? "").trim() ? (
+                  <p className="text-[11px] text-[#C7524A]" data-testid="outgoing-send-error">
+                    {p.send_error}
+                    {outgoing === "transmission_uncertain"
+                      ? " Confirm whether the provider accepted this message before sending again."
+                      : " You can retry this same message."}
+                  </p>
+                ) : null}
+                {savedMessageId && p.type === "reply_coparent" && !historical ? (
+                  <SageOriginalMessage
+                    messageId={savedMessageId}
+                    own
+                    label={originalActionLabel(0, 1, sentMessage ? "sent" : "original")}
+                  />
                 ) : null}
                 {!done && cardSend?.index === idx && cardSend.error ? (
                   <p

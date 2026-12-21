@@ -18,6 +18,7 @@ import {
   isParentClarification,
 } from "@/lib/sage/proposal-kind";
 import { isSupersededProposal } from "@/lib/sage/proposal-lifecycle";
+import { canUndoOutgoing, outgoingLifecycle } from "@/lib/messages/outgoing-lifecycle";
 import type { SageItem, SageProposal } from "./proposal-types";
 
 export {
@@ -109,6 +110,10 @@ export function isActionable(p: SageProposal): boolean {
   const status = (p.status ?? "").toLowerCase();
   if (status === "dismissed" || status === "expired" || status === "declined") return false;
   if (isCalendarUpdateProposal(p.type)) return !isCommitted(p);
+  if (p.type === "reply_coparent") {
+    const status = outgoingLifecycle(p);
+    return status === "draft" || status === "approved" || status === "send_failed";
+  }
   if (p.executed === true) return false;
   // Calendar / expense stay actionable until the form actually creates the record.
   if (isFormExecuteProposal(p.type)) return true;
@@ -251,7 +256,9 @@ export function displayDraft(p: SageProposal, showDateField: boolean): string {
 }
 
 export function canUndo(p: SageProposal): boolean {
-  if (p.executed === true || isSupersededProposal(p)) return false;
+  if (isSupersededProposal(p)) return false;
+  if (p.type === "reply_coparent") return canUndoOutgoing(p);
+  if (p.executed === true) return false;
   if ((p.result_message_id ?? "").trim()) return false;
   return p.approved === true || p.status === "waived_by_user";
 }

@@ -106,7 +106,16 @@ function passedStatus(status: string | null, deliveryStatus: string | null, deli
   const current = (status ?? "").toLowerCase();
   if (["draft", "pending", "pending_approval", "ai_processing", "failed"].includes(current)) return false;
   const delivery = (deliveryStatus ?? "").toLowerCase();
-  if (delivery === "pending" || delivery === "buffered" || delivery === "blocked") return false;
+  if (
+    delivery === "pending" ||
+    delivery === "sending" ||
+    delivery === "buffered" ||
+    delivery === "blocked" ||
+    delivery === "send_failed" ||
+    delivery === "transmission_uncertain"
+  ) {
+    return false;
+  }
   if (delivery === "delivered" || deliveredAt != null) return true;
   return current === "sent" || current === "received" || current === "delivered" || current === "approved";
 }

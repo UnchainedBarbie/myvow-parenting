@@ -118,6 +118,12 @@ async function send(
     acknowledgeAttachmentOmission: input.ack,
     runInBackground: h.runInBackground,
     readMessage: h.readMessage,
+    transmit: async ({ messageId }) => ({
+      status: "email_accepted" as const,
+      emailMessageId: `<msg-${messageId}@myvow.in>`,
+      channel: "Gmail",
+      address: "ashley@example.com",
+    }),
   });
 }
 
@@ -262,8 +268,27 @@ async function main() {
     assert.equal(proposalMessageText({ revised_text: "  Revised ", draft: "Draft" }), "Revised");
     assert.equal(proposalMessageText({ revised_text: " ", draft: " Draft " }), "Draft");
     assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "a@example.com" }), true);
-    assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "" }), false);
-    assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "a@example.com", executed: true }), false);
+    assert.equal(isSendableMessageProposal({ type: "reply_coparent", recipient_email: "" }), true);
+    assert.equal(
+      isSendableMessageProposal({
+        type: "reply_coparent",
+        recipient_email: "a@example.com",
+        executed: true,
+        result_message_id: "msg-1",
+        delivery_status: "email_accepted",
+      }),
+      false
+    );
+    assert.equal(
+      isSendableMessageProposal({
+        type: "reply_coparent",
+        approved: true,
+        result_message_id: "msg-1",
+        delivery_status: "send_failed",
+        transmission_status: "send_failed",
+      }),
+      true
+    );
     assert.equal(isSendableMessageProposal({ type: "log_expense", recipient_email: "a@example.com" }), false);
     assert.equal(isAttachmentBlock({ ok: false, error: "x", code: ATTACHMENT_NOT_SHAREABLE_CODE }), true);
     assert.equal(isAttachmentBlock({ ok: false, error: "x" }), false);
@@ -446,7 +471,7 @@ async function main() {
         id: "msg-winner",
         case_id: CASE,
         sage_proposal_id: "prop-race",
-        delivery_status: "sent",
+        delivery_status: "email_accepted",
         conversation_id: null,
         sender_id: ASHLEY,
         direction: "outgoing",
@@ -530,6 +555,12 @@ async function main() {
           { user_id: options?.recipientUserId, role: "sage", source_message_id: messageId, content: "Sage briefing" },
         ]);
       },
+      transmit: async ({ messageId }) => ({
+        status: "email_accepted" as const,
+        emailMessageId: `<msg-${messageId}@myvow.in>`,
+        channel: "Gmail",
+        address: "ashley@example.com",
+      }),
     });
     assert.ok(result.ok);
     await Promise.all(tasks);

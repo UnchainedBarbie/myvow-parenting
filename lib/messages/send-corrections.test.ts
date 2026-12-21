@@ -137,6 +137,12 @@ async function approve(
 }
 
 const quietRead = async () => undefined;
+const acceptedTransmit = async ({ messageId }: { messageId: string }) => ({
+  status: "email_accepted" as const,
+  emailMessageId: `<msg-${messageId}@myvow.in>`,
+  channel: "Gmail",
+  address: "sender@example.com",
+});
 
 async function main() {
   process.env.REVIEW_RECEIPT_SECRET = KEY;
@@ -455,6 +461,7 @@ async function main() {
           proposalId: `prop-${sender}`,
           runInBackground: (task) => void tasks.push(task),
           readMessage: quietRead,
+          transmit: acceptedTransmit,
         });
       const one = await send();
       const two = await send();
@@ -516,6 +523,7 @@ async function main() {
           readMessage: async () => {
             throw new Error("model unavailable");
           },
+          transmit: acceptedTransmit,
         });
         await Promise.all(tasks);
         assert.ok(result.ok);
@@ -540,6 +548,7 @@ async function main() {
           proposalId: `p-${sender}-hang`,
           runInBackground: () => undefined,
           readMessage: () => new Promise(() => undefined),
+          transmit: acceptedTransmit,
         });
         assert.ok(result.ok);
         assert.equal(noticeRef(db, receiver).length, 1);
@@ -559,6 +568,7 @@ async function main() {
           proposalId: `p-${sender}-flaky`,
           runInBackground: () => undefined,
           readMessage: quietRead,
+          transmit: acceptedTransmit,
         });
         assert.ok(result.ok);
         assert.equal(noticeRef(db, receiver).length, 1);
@@ -578,6 +588,7 @@ async function main() {
           proposalId: `p-${sender}-down`,
           runInBackground: (task: Promise<unknown>) => void tasks.push(task),
           readMessage: quietRead,
+          transmit: acceptedTransmit,
         };
         const first = await deliverParentMessage(admin(db), options);
         assert.ok(first.ok);
@@ -640,6 +651,7 @@ async function main() {
               { user_id: options?.recipientUserId, role: "sage", source_message_id: messageId, content: "Sage briefing" },
             ]);
           },
+          transmit: acceptedTransmit,
         });
         await Promise.all(tasks);
         assert.ok(result.ok);

@@ -23,6 +23,13 @@ import {
   deliverParentMessage,
   messageSendDecision,
 } from "@/lib/messages/deliver-parent-message";
+import {
+  prepareOutgoingProposals,
+  RECIPIENT_CLARIFICATION,
+  resolveReplyRecipient,
+  resolveSendingChannel,
+} from "@/lib/messages/reply-recipient";
+import { outgoingLifecycle, transmissionStarted } from "@/lib/messages/outgoing-lifecycle";
 import { reviewGate, reviewGateFailure } from "@/lib/messages/review-receipt";
 import { attachmentIntent, type AttachmentOutcome } from "@/lib/messages/send-safety";
 import { waitUntil } from "@vercel/functions";
@@ -96,13 +103,23 @@ type PlanProposal = {
   result_document_id?: string;
   result_message_id?: string;
   delivery_status?: string;
+  delivered_at?: string | null;
   send_claim_at?: string;
+  transmission_status?: string | null;
+  send_error?: string | null;
+  sending_channel?: string | null;
+  sending_address?: string | null;
+  sent_at?: string | null;
+  civil_review_status?: string | null;
   /** How the shared outbound review ran for the exact text that was sent. */
   review_status?: string;
   /** Whether the file travelled with the message, recorded at send. */
   attachment_delivery?: AttachmentOutcome;
   recipient_name?: string | null;
   recipient_email?: string | null;
+  recipient_unresolved?: boolean | null;
+  recipient_clarification?: string | null;
+  channel_error?: string | null;
   subject?: string | null;
   save_error?: string;
   attached_document_id?: string;
@@ -289,7 +306,7 @@ export async function GET(req: NextRequest) {
     let query = admin
       .from("sage_items")
       .select(
-        "id, item_type, domain, summary, evidence_excerpt, urgency, action_required, child_ids, tool_input, plan, status, flagged, created_at"
+        "id, item_type, domain, summary, evidence_excerpt, urgency, action_required, child_ids, tool_input, plan, status, flagged, created_at, source_type, source_id"
       )
       .eq("case_id", caseId)
       .eq("visible_to", user.id)
@@ -312,7 +329,35 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Failed to load sage items" }, { status: 500 });
     }
 
-    return NextResponse.json(items ?? []);
+    const filled = [];
+    for (const item of items ?? []) {
+      const record = item as {
+        plan?: { proposals?: PlanProposal[] } | null;
+        source_type?: string | null;
+        source_id?: string | null;
+      };
+      const proposals = Array.isArray(record.plan?.proposals) ? record.plan!.proposals! : [];
+      let conversationId: string | null = null;
+      if (record.source_type === "message" && record.source_id) {
+        const { data: sourceMessage } = await admin
+          .from("messages")
+          .select("conversation_id")
+          .eq("id", record.source_id)
+          .maybeSingle();
+        conversationId = ((sourceMessage as { conversation_id?: string | null } | null)?.conversation_id ?? "").trim() || null;
+      }
+      const nextProposals = await prepareOutgoingProposals(admin, {
+        caseId,
+        senderId: user.id,
+        conversationId,
+        proposals,
+      });
+      filled.push({
+        ...record,
+        plan: record.plan ? { ...record.plan, proposals: nextProposals } : record.plan,
+      });
+    }
+    return NextResponse.json(filled);
   } catch (e) {
     console.error("[sage-inbox/GET] Unhandled error:", e);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -426,7 +471,11 @@ export async function POST(req: NextRequest) {
       if (replaced) {
         return NextResponse.json({ success: false, ...replaced }, { status: 409 });
       }
-      if (p.executed === true || p.approved === true || p.status === "waived_by_user") {
+      if (
+        p.status === "waived_by_user" ||
+        (p.type === "reply_coparent" && transmissionStarted(p)) ||
+        (p.type !== "reply_coparent" && (p.executed === true || p.approved === true))
+      ) {
         return NextResponse.json(
           { success: false, error: "already sent, cannot revise" },
           { status: 400 }
@@ -697,9 +746,9 @@ export async function POST(req: NextRequest) {
       if (!p || p.type === "note_only") continue;
 
       if (action === "undo") {
-        if (p.executed === true || (p.result_message_id ?? "").trim()) {
+        if (p.type === "reply_coparent" ? transmissionStarted(p) : p.executed === true || (p.result_message_id ?? "").trim()) {
           return NextResponse.json(
-            { success: false, error: "already sent, cannot undo" },
+            { success: false, error: "Sending has started, so this message cannot be undone." },
             { status: 400 }
           );
         }
@@ -717,19 +766,26 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      if (
-        action === "agree" &&
-        p.type === "reply_coparent" &&
-        (p.executed === true || (p.result_message_id ?? "").trim().length > 0)
-      ) {
-        return NextResponse.json(
-          { success: false, error: "This message was already sent." },
-          { status: 409 }
-        );
+      if (action === "agree" && p.type === "reply_coparent") {
+        const life = outgoingLifecycle(p);
+        if (life === "sent") {
+          return NextResponse.json(
+            { success: false, error: "This message was already sent." },
+            { status: 409 }
+          );
+        }
+        if (life === "sending") {
+          return NextResponse.json(
+            { success: false, error: "Send already in progress." },
+            { status: 409 }
+          );
+        }
       }
 
-      if (p.executed === true) continue;
-      if (p.approved === true || p.status === "waived_by_user") continue;
+      if (p.executed === true && p.type !== "reply_coparent") continue;
+      if (p.status === "waived_by_user") continue;
+      if (p.approved === true && p.type !== "reply_coparent") continue;
+      if (p.type === "reply_coparent" && outgoingLifecycle(p) === "sent") continue;
 
       const blocked =
         p.depends_on != null &&
@@ -737,7 +793,7 @@ export async function POST(req: NextRequest) {
         p.unblocked !== true;
       if (action === "agree" && blocked) continue;
 
-      if (action === "agree" && p.type === "reply_coparent" && (p.recipient_email ?? "").trim()) {
+      if (action === "agree" && p.type === "reply_coparent") {
         const decision = messageSendDecision(p, Date.parse(now));
         if (decision === "in_progress") {
           return NextResponse.json(
@@ -752,24 +808,59 @@ export async function POST(req: NextRequest) {
           );
         }
         const draftBody = approvedMessageBody(p);
-        const recipientEmail = (p.recipient_email ?? "").trim();
-        if (!draftBody || !recipientEmail) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: recipientEmail
-                ? "The message is empty."
-                : "Add a recipient email before sending.",
-            },
-            { status: 400 }
-          );
-        }
         const caseId = (row as { case_id?: string | null }).case_id ?? "";
         if (!caseId) {
           return NextResponse.json(
             { success: false, error: "This item is not attached to a case." },
             { status: 400 }
           );
+        }
+        let conversationIdForSend =
+          typeof body?.conversation_id === "string" ? body.conversation_id : "";
+        if (!conversationIdForSend && (row as { source_type?: string | null }).source_type === "message") {
+          const sourceId = (row as { source_id?: string | null }).source_id ?? "";
+          if (sourceId) {
+            const { data: sourceMessage } = await admin
+              .from("messages")
+              .select("conversation_id")
+              .eq("id", sourceId)
+              .maybeSingle();
+            conversationIdForSend =
+              ((sourceMessage as { conversation_id?: string | null } | null)?.conversation_id ?? "").trim();
+          }
+        }
+        let recipientEmail = (p.recipient_email ?? "").trim();
+        let recipientName = (p.recipient_name ?? "").trim();
+        if (!recipientEmail) {
+          const resolved = await resolveReplyRecipient(admin, {
+            caseId,
+            senderId: user.id,
+            conversationId: conversationIdForSend || null,
+            proposalEmail: p.recipient_email,
+          });
+          if ("error" in resolved) {
+            return NextResponse.json(
+              { success: false, error: `${RECIPIENT_CLARIFICATION} ${resolved.error}` },
+              { status: 400 }
+            );
+          }
+          recipientEmail = resolved.email;
+          recipientName = resolved.name;
+        }
+        if (!draftBody || !recipientEmail) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: recipientEmail
+                ? "The message is empty."
+                : `${RECIPIENT_CLARIFICATION} Add the co-parent's email before sending.`,
+            },
+            { status: 400 }
+          );
+        }
+        const channel = await resolveSendingChannel(admin, { userId: user.id, caseId });
+        if ("error" in channel) {
+          return NextResponse.json({ success: false, error: channel.error }, { status: 400 });
         }
         // The draft goes through the shared outbound review. The parent approves the exact final text.
         const reviewedSend = body?.reviewed_message;
@@ -804,7 +895,13 @@ export async function POST(req: NextRequest) {
           ...(sendBody !== draftBody ? { revised_text: sendBody } : {}),
           review_status: gate.status,
         };
-        proposals[idx] = { ...withExactText, send_claim_at: now };
+        proposals[idx] = {
+          ...withExactText,
+          send_claim_at: now,
+          transmission_status: "sending",
+          recipient_email: recipientEmail,
+          recipient_name: recipientName || withExactText.recipient_name,
+        };
         const claimPlan: SagePlan = { ...plan, proposals };
         const { error: claimError } = await admin
           .from("sage_items")
@@ -835,10 +932,7 @@ export async function POST(req: NextRequest) {
             { status: 409 }
           );
         }
-        if (
-          claimedProposal?.executed === true ||
-          (claimedProposal?.result_message_id ?? "").trim()
-        ) {
+        if (claimedProposal && outgoingLifecycle(claimedProposal) === "sent") {
           return NextResponse.json(
             { success: false, error: "This message was already sent." },
             { status: 409 }
@@ -858,7 +952,7 @@ export async function POST(req: NextRequest) {
           body: sendBody,
           recipientEmail,
           subject: proposalSubject || chatTitle || null,
-          conversationId: typeof body?.conversation_id === "string" ? body.conversation_id : null,
+          conversationId: conversationIdForSend || null,
           emailThreadId: typeof body?.email_thread_id === "string" ? body.email_thread_id : null,
           proposalId: (p.id ?? "").trim() || null,
           attachment: attachmentIntent(p),
@@ -878,25 +972,35 @@ export async function POST(req: NextRequest) {
             { status: sent.status }
           );
         }
+        const confirmed = sent.transmissionStatus === "sent";
         proposals[idx] = {
           ...withExactText,
           approved: true,
-          approved_at: now,
-          executed: true,
-          executed_at: now,
+          approved_at: p.approved_at ?? now,
+          executed: confirmed,
+          ...(confirmed ? { executed_at: now } : {}),
           result_message_id: sent.messageId,
           delivery_status: sent.deliveryStatus,
+          transmission_status: sent.transmissionStatus,
+          send_error: sent.sendError,
+          sending_channel: sent.sendingChannel,
+          sending_address: sent.sendingAddress,
+          sent_at: sent.sentAt,
           recipient_email: sent.recipientEmail,
+          recipient_name: recipientName || withExactText.recipient_name,
           attachment_delivery: sent.attachment,
         };
         delete proposals[idx].send_claim_at;
-        settleOwnQuestions(proposals, idx, "completed", row as { item_type?: string | null; source_type?: string | null }, now);
+        if (confirmed) {
+          settleOwnQuestions(proposals, idx, "completed", row as { item_type?: string | null; source_type?: string | null }, now);
+        }
         continue;
       }
 
       if (action === "agree") {
         // Calendar, expense, and document must go through the form + execute, never record-only approve.
         if (isFormExecuteProposal(p.type)) continue;
+        if (p.type === "reply_coparent") continue;
         const chosenDate =
           dates[String(idx)] ?? dates[idx as unknown as string] ?? undefined;
         proposals[idx] = {

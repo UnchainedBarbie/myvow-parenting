@@ -212,7 +212,7 @@ export function CommunicationChannels() {
           Last successful synchronization: {channel?.lastSuccessfulSyncAt ?? "None yet"}
         </p>
         <p className="text-xs text-foreground-secondary">
-          Connected Gmail synchronizes automatically about every five minutes, including when you are signed out.
+          Connected Gmail synchronizes automatically about every fifteen minutes, including when you are signed out.
           Use Sync authorized mail only if you need to retry immediately.
         </p>
         {channel?.lastError ? (

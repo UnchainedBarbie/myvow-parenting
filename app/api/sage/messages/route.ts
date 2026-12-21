@@ -40,6 +40,7 @@ import { blocksRecencyFold } from "@/lib/sage/turn-arbitration";
 import { closeAnsweredQuestions, turnRepeatsOpenQuestions } from "@/lib/sage/clarification-lifecycle";
 import { AMBIGUOUS_CASE_MESSAGE, resolveActiveCase } from "@/lib/cases/resolve-active-case";
 import { reviseProposal, withProposalIds } from "@/lib/sage/proposal-lifecycle";
+import { prepareOutgoingProposals } from "@/lib/messages/reply-recipient";
 import {
   forcedTypeFromProposal,
   loadAndClassifyDocument,
@@ -590,6 +591,43 @@ export async function GET(request: NextRequest) {
     const membership = activeCase.caseId ? { case_id: activeCase.caseId, role: activeCase.role } : null;
 
     const caseId = activeCase.caseId;
+    if (caseId) {
+      const fillItem = async (item: unknown) => {
+        if (!item || typeof item !== "object") return item;
+        const record = item as {
+          plan?: { proposals?: { type?: string; recipient_email?: string | null; recipient_name?: string | null }[] } | null;
+          source_type?: string | null;
+          source_id?: string | null;
+        };
+        const proposals = Array.isArray(record.plan?.proposals) ? record.plan!.proposals! : [];
+        if (proposals.length === 0) return item;
+        let conversationId: string | null = null;
+        if (record.source_type === "message" && record.source_id) {
+          conversationId = conversationByMessageId.get(record.source_id) ?? null;
+          if (!conversationId) {
+            const { data: sourceMessage } = await admin
+              .from("messages")
+              .select("conversation_id")
+              .eq("id", record.source_id)
+              .maybeSingle();
+            conversationId =
+              ((sourceMessage as { conversation_id?: string | null } | null)?.conversation_id ?? "").trim() || null;
+          }
+        }
+        const next = await prepareOutgoingProposals(admin, {
+          caseId,
+          senderId: user.id,
+          conversationId,
+          proposals,
+        });
+        return { ...record, plan: record.plan ? { ...record.plan, proposals: next } : record.plan };
+      };
+      for (const [id, item] of itemsById) itemsById.set(id, await fillItem(item));
+      for (const [id, item] of itemsBySourceId) itemsBySourceId.set(id, await fillItem(item));
+      for (const message of messages) {
+        if (message.sage_item) message.sage_item = await fillItem(message.sage_item);
+      }
+    }
     let children: { id: string; first_name: string }[] = [];
     if (caseId) {
       const { data: childrenData } = await admin

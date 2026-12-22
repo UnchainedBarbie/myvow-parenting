@@ -56,11 +56,20 @@ export function civilCommunicatorSetupComplete(input: {
   confirmedSenderCount: number;
   gmailConnected: boolean;
   lastSuccessfulSyncAt: string | null;
+  platformSelected?: boolean;
+  registeredEmail?: string | null;
+  gmailAddress?: string | null;
 }): boolean {
+  const registered = (input.registeredEmail ?? "").trim().toLowerCase();
+  const gmail = (input.gmailAddress ?? "").trim().toLowerCase();
+  const identityMatches = !registered || !gmail || registered === gmail;
   return (
+    input.platformSelected !== false &&
     input.confirmedSenderCount > 0 &&
     input.gmailConnected &&
-    Boolean(input.lastSuccessfulSyncAt)
+    Boolean(input.lastSuccessfulSyncAt) &&
+    Boolean(registered) &&
+    identityMatches
   );
 }
 

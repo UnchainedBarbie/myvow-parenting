@@ -29,6 +29,7 @@ type MessageProposal = {
   recipient_email?: string | null;
   recipient_unresolved?: boolean | null;
   channel_error?: string | null;
+  manual_submission_required?: boolean | null;
   executed?: boolean | null;
   approved?: boolean | null;
   result_message_id?: string | null;
@@ -50,6 +51,7 @@ export function outgoingProposalReady(p: MessageProposal | null | undefined): bo
   if (p.recipient_unresolved === true) return false;
   if (!(p.recipient_email ?? "").trim()) return false;
   if ((p.channel_error ?? "").trim()) return false;
+  if (p.manual_submission_required === true) return false;
   return true;
 }
 

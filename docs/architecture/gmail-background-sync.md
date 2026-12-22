@@ -51,6 +51,8 @@ The path schedule keeps the public `/api/cron/gmail-sync` route, so the `CRON_SE
 
 Supabase Cron can call the same route every five minutes on the Free plan, but the HTTP call goes through `pg_net`. The default timeout is a few seconds unless raised, the scheduler records success when the request is queued, Free projects pause after a week of low activity, and the bearer secret has to live in Vault. That is more moving parts than a Hobby Schedule for a personal pilot.
 
+Google OAuth apps in Testing mode expire refresh tokens after 7 days. When that happens, MyVow marks the connection expired, notifies the parent if connection-failure notices are enabled, and does not send from another identity. Production launch still requires Google verification and the applicable CASA assessment.
+
 Gmail Pub/Sub push is the commercial primary path. It needs a Google Cloud topic, a push subscription, watch renewal at least every seven days, and verification of push authenticity. Keep a scheduled sync as fallback if push is added later.
 
 ## Commercial scale: Gmail push plus scheduled fallback

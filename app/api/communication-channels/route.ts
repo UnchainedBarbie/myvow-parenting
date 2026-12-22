@@ -9,11 +9,15 @@ import {
   type NotificationPreferences,
 } from "@/lib/communication/channels";
 import {
+  loadCommunicationPlatform,
   loadNotificationPreferences,
   loadPreferredOutboundChannel,
+  saveCommunicationPlatform,
   saveNotificationPreferences,
   savePreferredOutboundChannel,
 } from "@/lib/communication/preferences";
+import type { CommunicationPlatform } from "@/lib/civil-communicator/outbound";
+import { CIVIL_COMMUNICATOR_REPLY_EMAIL } from "@/lib/civil-communicator/official";
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { gmailOAuthConfigured } from "@/lib/gmail/oauth";
 import { isMissingRelation } from "@/lib/record/record-categories";
@@ -25,7 +29,7 @@ async function coparentCommunicationEmails(
 ): Promise<string[]> {
   const { data: members } = await admin
     .from("case_members")
-    .select("id, user_id, external_email, invited_email")
+    .select("id, user_id, display_name, external_email, invited_email")
     .eq("case_id", caseId)
     .eq("role", "parent");
   const others = ((members ?? []) as {
@@ -33,6 +37,7 @@ async function coparentCommunicationEmails(
     user_id?: string | null;
     external_email?: string | null;
     invited_email?: string | null;
+    display_name?: string | null;
   }[]).filter((row) => (row.user_id ?? "") !== viewerId);
   const memberIds = others.map((row) => (row.id ?? "").trim()).filter(Boolean);
   const registered = memberIds.length
@@ -58,14 +63,31 @@ async function coparentCommunicationEmails(
   return [...emails];
 }
 
+async function coparentDisplayName(
+  admin: Parameters<typeof loadGmailConnection>[0],
+  caseId: string,
+  viewerId: string
+): Promise<string | null> {
+  const { data: members } = await admin
+    .from("case_members")
+    .select("user_id, display_name")
+    .eq("case_id", caseId)
+    .eq("role", "parent");
+  const other = ((members ?? []) as { user_id?: string | null; display_name?: string | null }[]).find(
+    (row) => (row.user_id ?? "") !== viewerId
+  );
+  return (other?.display_name ?? "").trim() || null;
+}
+
 export async function GET() {
   const auth = await requireCaseParent();
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const [connection, prefs, preferredChannel, caseRow, userRow, senders] = await Promise.all([
+  const [connection, prefs, preferredChannel, platform, caseRow, userRow, senders] = await Promise.all([
     loadGmailConnection(auth.admin, auth.userId, auth.caseId),
     loadNotificationPreferences(auth.admin, auth.userId, auth.caseId),
     loadPreferredOutboundChannel(auth.admin, auth.userId, auth.caseId),
+    loadCommunicationPlatform(auth.admin, auth.userId, auth.caseId),
     auth.admin.from("cases").select("ingest_email").eq("id", auth.caseId).maybeSingle(),
     auth.admin.from("users").select("email").eq("id", auth.userId).maybeSingle(),
     auth.admin.from("civil_communicator_senders").select("id, email").eq("case_id", auth.caseId),
@@ -110,11 +132,19 @@ export async function GET() {
     loginEmail,
     notificationEmail: loginEmail,
     coparentEmails: await coparentCommunicationEmails(auth.admin, auth.caseId, auth.userId),
+    coparentName: await coparentDisplayName(auth.admin, auth.caseId, auth.userId),
     civilCommunicatorSenders: civilSenders,
+    communicationPlatform: platform.platform,
+    registeredCommunicationEmail: platform.registeredEmail,
+    civilCommunicatorReplyAddress: platform.civilReplyAddress || CIVIL_COMMUNICATOR_REPLY_EMAIL,
+    documentForwardingAddress: ingestEmail,
     civilCommunicatorSetupComplete: civilCommunicatorSetupComplete({
       confirmedSenderCount: civilSenders.length,
       gmailConnected,
       lastSuccessfulSyncAt: lastSyncAt,
+      platformSelected: platform.platform === "civil_communicator",
+      registeredEmail: platform.registeredEmail,
+      gmailAddress: gmail?.gmail_address ?? null,
     }),
     historicalImportSupported: false,
     pushNotificationsSupported: false,
@@ -129,6 +159,9 @@ export async function PATCH(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as {
     notificationPreferences?: Partial<NotificationPreferences>;
     changeChannel?: "existing_ingest";
+    communicationPlatform?: CommunicationPlatform;
+    registeredCommunicationEmail?: string | null;
+    civilCommunicatorReplyAddress?: string | null;
   };
 
   if (body.changeChannel === "existing_ingest") {
@@ -144,6 +177,25 @@ export async function PATCH(request: NextRequest) {
         .eq("id", connection.id);
     }
     await savePreferredOutboundChannel(auth.admin, auth.userId, auth.caseId, "existing_ingest");
+  }
+
+  if (
+    body.communicationPlatform === "ordinary_email" ||
+    body.communicationPlatform === "civil_communicator" ||
+    body.communicationPlatform === "direct_myvow"
+  ) {
+    const saved = await saveCommunicationPlatform(auth.admin, auth.userId, auth.caseId, {
+      platform: body.communicationPlatform,
+      registeredEmail: body.registeredCommunicationEmail,
+      civilReplyAddress: body.civilCommunicatorReplyAddress,
+    });
+    if ("migrationRequired" in saved) {
+      return NextResponse.json(
+        { error: "Apply the Civil Communicator platform migration first." },
+        { status: 503 }
+      );
+    }
+    if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
   }
 
   if (body.notificationPreferences) {

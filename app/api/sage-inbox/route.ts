@@ -899,6 +899,34 @@ export async function POST(req: NextRequest) {
         if ("error" in channel) {
           return NextResponse.json({ success: false, error: channel.error }, { status: 400 });
         }
+        const [prepared] = await prepareOutgoingProposals(admin, {
+          caseId,
+          senderId: user.id,
+          conversationId: conversationIdForSend || null,
+          proposals: [{ ...p, type: "reply_coparent", draft: draftBody }],
+        });
+        if (prepared?.manual_submission_required) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                prepared.manual_submission_reason ??
+                "Submit this communication on Civil Communicator. MyVow will not send it directly to the co-parent.",
+            },
+            { status: 400 }
+          );
+        }
+        const routingEmail = (prepared?.routing_email ?? "").trim() || null;
+        if (prepared?.communication_platform === "civil_communicator" && !routingEmail) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "Civil Communicator is the selected communication platform. MyVow will not send this message directly to the co-parent.",
+            },
+            { status: 400 }
+          );
+        }
         // The draft goes through the shared outbound review. The parent approves the exact final text.
         const reviewedSend = body?.reviewed_message;
         const reviewedFor =
@@ -988,9 +1016,12 @@ export async function POST(req: NextRequest) {
           senderId: user.id,
           body: sendBody,
           recipientEmail,
+          routingEmail,
           subject: proposalSubject || chatTitle || null,
           conversationId: conversationIdForSend || null,
-          emailThreadId: typeof body?.email_thread_id === "string" ? body.email_thread_id : null,
+          emailThreadId:
+            (prepared?.civil_reply_message_id ?? "").trim() ||
+            (typeof body?.email_thread_id === "string" ? body.email_thread_id : null),
           proposalId: (p.id ?? "").trim() || null,
           attachment: attachmentIntent(p),
           acknowledgeAttachmentOmission: body?.acknowledge_attachment_omission === true,

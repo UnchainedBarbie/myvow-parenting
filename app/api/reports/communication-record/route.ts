@@ -8,6 +8,7 @@ import { assembleCommunicationPdf } from "@/lib/reports/communication-record-ass
 import { buildChronologicalPdf, buildTranscriptPdf } from "@/lib/reports/communication-record-pdf";
 import { sha256Buffer, sha256String } from "@/lib/reports/build-pdf";
 import { zipReport } from "@/lib/reports/expense-report-load";
+import { evidencePackageIndex, sourcePackageFiles } from "@/lib/reports/evidence-package";
 
 export const dynamic = "force-dynamic";
 
@@ -37,14 +38,31 @@ export async function GET(request: Request) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const format = url.searchParams.get("format") === "csv" ? "csv" : "pdf";
-  const layout = url.searchParams.get("layout") === "transcript" ? "transcript" : "table";
+  const packageKind = (url.searchParams.get("package") ?? "").trim().toLowerCase();
+  const layout =
+    url.searchParams.get("layout") === "transcript" || packageKind === "transcript" || packageKind === "complete"
+      ? "transcript"
+      : "table";
   const includeFlag = (url.searchParams.get("include_attachments") ?? "1").trim().toLowerCase();
-  const includeAttachments = format !== "csv" && includeFlag !== "0" && includeFlag !== "false";
+  const includeAttachments =
+    format !== "csv" &&
+    includeFlag !== "0" &&
+    includeFlag !== "false" &&
+    packageKind !== "transcript";
   const store = url.searchParams.get("store") === "1";
 
   const searchParams: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {
-    if (key === "case_id" || key === "format" || key === "layout" || key === "include_attachments" || key === "store") return;
+    if (
+      key === "case_id" ||
+      key === "format" ||
+      key === "layout" ||
+      key === "include_attachments" ||
+      key === "store" ||
+      key === "package"
+    ) {
+      return;
+    }
     searchParams[key] = value;
   });
 
@@ -68,9 +86,44 @@ export async function GET(request: Request) {
       });
     }
 
-    const documentFiles = includeAttachments ? await loadCommunicationFiles(admin, loaded.model) : [];
-    const originalFiles = await loadOriginalSourceFilesForMessages(admin, loaded.model.rows);
+    const documentFiles = includeAttachments || packageKind === "sources" || packageKind === "complete"
+      ? await loadCommunicationFiles(admin, loaded.model)
+      : [];
+    const originalFiles =
+      packageKind === "transcript"
+        ? []
+        : await loadOriginalSourceFilesForMessages(admin, loaded.model.rows);
     const files = [...documentFiles, ...originalFiles];
+    if (packageKind === "sources") {
+      const zip = await zipReport(
+        "README.txt",
+        Buffer.from(
+          "Available original emails and attachments. Historical communications without a captured original are listed in the index.\n",
+          "utf8"
+        ),
+        [
+          {
+            name: "index.txt",
+            buffer: Buffer.from(
+              evidencePackageIndex({
+                model: loaded.model,
+                files,
+                transcriptPages: null,
+              }),
+              "utf8"
+            ),
+          },
+          ...sourcePackageFiles(files),
+        ]
+      );
+      return new NextResponse(new Uint8Array(zip), {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${downloadName(loaded.model.caseLabel, "zip")}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
     const payload = verificationPayload(loaded.model, layout, includeAttachments);
     const build =
       layout === "transcript"
@@ -89,7 +142,33 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: uploadError.message || "Upload failed" }, { status: 500 });
       }
       let hasBundle = false;
-      if (assembled.bundle.length > 0) {
+      if (packageKind === "complete") {
+        const zip = await zipReport(
+          "Communication-Record.pdf",
+          assembled.pdf,
+          [
+            {
+              name: "index.txt",
+              buffer: Buffer.from(
+                evidencePackageIndex({
+                  model: loaded.model,
+                  files,
+                  transcriptPages: assembled.pageCount,
+                  messagePages: assembled.messagePages,
+                }),
+                "utf8"
+              ),
+            },
+            ...sourcePackageFiles(files),
+            ...assembled.bundle,
+          ]
+        );
+        const bundlePath = `exports/${caseId}/${exportId}-bundle.zip`;
+        const uploaded = await admin.storage
+          .from("reports")
+          .upload(bundlePath, zip, { contentType: "application/zip", upsert: false });
+        hasBundle = !uploaded.error;
+      } else if (assembled.bundle.length > 0) {
         const bundle = await zipReport(
           "README.txt",
           Buffer.from(

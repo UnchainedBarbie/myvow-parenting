@@ -31,7 +31,8 @@ export function CommunicationRecordConfig({ caseId }: { caseId: string }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [category, setCategory] = useState("all");
-  const [conversationId, setConversationId] = useState("all");
+  const [conversationIds, setConversationIds] = useState<string[]>([]);
+  const [packageKind, setPackageKind] = useState<"transcript" | "sources" | "complete">("complete");
   const [direction, setDirection] = useState("all");
   const [search, setSearch] = useState("");
   const [attachmentsOnly, setAttachmentsOnly] = useState(false);
@@ -102,13 +103,14 @@ export function CommunicationRecordConfig({ caseId }: { caseId: string }) {
       if (to) params.set("to", to);
     }
     if (category !== "all") params.set("category", category);
-    if (conversationId !== "all") params.set("conversation", conversationId);
+    if (conversationIds.length === 1) params.set("conversation", conversationIds[0]);
+    if (conversationIds.length > 1) params.set("conversations", conversationIds.join(","));
     if (direction !== "all") params.set("direction", direction);
     const query = search.trim();
     if (query) params.set("q", query);
     if (attachmentsOnly) params.set("attachments", "1");
     return params;
-  }, [attachmentsOnly, category, conversationId, direction, from, preset, search, to]);
+  }, [attachmentsOnly, category, conversationIds, direction, from, preset, search, to]);
 
   const href = useMemo(() => {
     const qs = filterParams.toString();
@@ -123,12 +125,26 @@ export function CommunicationRecordConfig({ caseId }: { caseId: string }) {
       const params = new URLSearchParams(filterParams);
       params.set("case_id", caseId);
       params.set("format", format);
-      params.set("layout", layout);
-      params.set("include_attachments", format === "pdf" && includeFiles ? "1" : "0");
+      params.set("layout", packageKind === "transcript" || packageKind === "complete" ? "transcript" : layout);
+      params.set("package", packageKind);
+      params.set("include_attachments", format === "pdf" && includeFiles && packageKind !== "transcript" ? "1" : "0");
       if (format === "pdf") params.set("store", "1");
       const response = await fetch(`/api/reports/communication-record?${params.toString()}`);
       if (!response.ok) {
         setDownloadError("The export could not be created.");
+        return;
+      }
+      const contentType = response.headers.get("Content-Type") ?? "";
+      if (contentType.includes("application/zip")) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "Communication-Record.zip";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
         return;
       }
       if (format === "pdf") {
@@ -272,22 +288,33 @@ export function CommunicationRecordConfig({ caseId }: { caseId: string }) {
           </select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="record-conversation" className="text-xs font-medium text-[#3D3D3D]">
-            Subject / Conversation
-          </Label>
-          <select
-            id="record-conversation"
-            value={conversationId}
-            onChange={(event) => setConversationId(event.target.value)}
-            className={fieldClass}
-          >
-            <option value="all">All Conversations</option>
+          <Label className="text-xs font-medium text-[#3D3D3D]">Subject / Conversation</Label>
+          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-[#E8E4DC] bg-white p-2">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={conversationIds.length === 0}
+                onChange={() => setConversationIds([])}
+              />
+              All Conversations
+            </label>
             {conversations.map((conversation) => (
-              <option key={conversation.id} value={conversation.id}>
+              <label key={conversation.id} className="flex items-center gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={conversationIds.includes(conversation.id)}
+                  onChange={(event) => {
+                    setConversationIds((current) =>
+                      event.target.checked
+                        ? [...current, conversation.id]
+                        : current.filter((id) => id !== conversation.id)
+                    );
+                  }}
+                />
                 {conversation.subject}
-              </option>
+              </label>
             ))}
-          </select>
+          </div>
         </div>
       </div>
 
@@ -368,6 +395,28 @@ export function CommunicationRecordConfig({ caseId }: { caseId: string }) {
         >
           <option value="pdf">PDF</option>
           <option value="csv">CSV</option>
+        </select>
+      </div>
+
+      <div className="space-y-1">
+        <Label htmlFor="record-package" className="text-xs font-medium text-[#3D3D3D]">
+          Evidence package
+        </Label>
+        <select
+          id="record-package"
+          value={packageKind}
+          onChange={(event) =>
+            setPackageKind(
+              event.target.value === "sources" || event.target.value === "transcript"
+                ? event.target.value
+                : "complete"
+            )
+          }
+          className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#3D3D3D]"
+        >
+          <option value="transcript">Communication transcript PDF</option>
+          <option value="sources">Available original emails and attachments</option>
+          <option value="complete">Complete evidence package</option>
         </select>
       </div>
 

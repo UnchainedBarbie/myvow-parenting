@@ -13,6 +13,7 @@ export type RecordFilterInput = {
   to: string | null;
   category: string | null;
   conversationId: string | null;
+  conversationIds: string[];
   direction: DirectionFilter;
   search: string;
   attachmentsOnly: boolean;
@@ -70,6 +71,11 @@ export function parseRecordFilters(searchParams: SearchParams): RecordFilterInpu
     directionRaw === "sent" || directionRaw === "received" ? directionRaw : "all";
   const categoryRaw = firstParam(searchParams.category).trim();
   const conversationRaw = firstParam(searchParams.conversation).trim();
+  const conversationsRaw = firstParam(searchParams.conversations).trim();
+  const conversationIds = conversationsRaw
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => UUID_RE.test(value));
   const search = firstParam(searchParams.q).trim().slice(0, 200);
   const attachments = firstParam(searchParams.attachments).trim().toLowerCase();
 
@@ -78,7 +84,13 @@ export function parseRecordFilters(searchParams: SearchParams): RecordFilterInpu
     from: cleanDate(firstParam(searchParams.from)),
     to: cleanDate(firstParam(searchParams.to)),
     category: isRecordCategoryId(categoryRaw) ? categoryRaw : null,
-    conversationId: UUID_RE.test(conversationRaw) ? conversationRaw : null,
+    conversationId: UUID_RE.test(conversationRaw) ? conversationRaw : conversationIds[0] ?? null,
+    conversationIds:
+      conversationIds.length > 0
+        ? conversationIds
+        : UUID_RE.test(conversationRaw)
+          ? [conversationRaw]
+          : [],
     direction,
     search,
     attachmentsOnly: attachments === "1" || attachments === "true",
@@ -204,7 +216,9 @@ export function messageMatchesFilters(
     if (!conversation?.categories.has(filters.category)) return false;
   }
 
-  if (filters.conversationId) {
+  if (filters.conversationIds.length > 0) {
+    if (!message.conversationId || !filters.conversationIds.includes(message.conversationId)) return false;
+  } else if (filters.conversationId) {
     if (message.conversationId !== filters.conversationId) return false;
   }
 
@@ -285,7 +299,12 @@ export function appliedFilterLines(
     const label = recordCategoryLabel(filters.category);
     if (label) lines.push({ label: "Category", value: label });
   }
-  if (filters.conversationId) {
+  if (filters.conversationIds.length > 1) {
+    lines.push({
+      label: "Conversations",
+      value: `${filters.conversationIds.length} selected`,
+    });
+  } else if (filters.conversationId) {
     lines.push({
       label: "Conversation",
       value: options.conversationSubject ?? "Not in this case",

@@ -55,7 +55,7 @@ export async function GET(
     const { data: rawMessages, error: msgError } = await admin
       .from("messages")
       .select(
-        "id, sender_id, direction, original_content, ai_rewritten_content, category, sub_category, current_status, external_comm_id, created_at, ai_classification, emotional_intensity_score, ai_rewritten, intensity_score, intensity_flag, delivery_status, delivered_at, is_emergency"
+        "id, sender_id, direction, original_content, ai_rewritten_content, category, sub_category, current_status, external_comm_id, created_at, ai_classification, emotional_intensity_score, ai_rewritten, intensity_score, intensity_flag, delivery_status, delivered_at, is_emergency, record_exclusion_reason"
       )
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
@@ -68,6 +68,9 @@ export async function GET(
     }
 
     const baseMessages = (rawMessages ?? []).flatMap((m) => {
+      if (String((m as { record_exclusion_reason?: string | null }).record_exclusion_reason ?? "").trim()) {
+        return [];
+      }
       const view = presentMessageForViewer(
         m as {
           sender_id?: string | null;

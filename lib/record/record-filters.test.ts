@@ -55,6 +55,7 @@ const baseFilters: RecordFilterInput = {
   to: null,
   category: null,
   conversationId: null,
+  conversationIds: [],
   direction: "all",
   search: "",
   attachmentsOnly: false,

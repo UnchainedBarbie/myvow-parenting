@@ -55,6 +55,13 @@ export type SageProposal = {
   recipient_clarification?: string | null;
   /** Set when the selected sending channel cannot be used. */
   channel_error?: string | null;
+  routing_email?: string | null;
+  communication_platform?: string | null;
+  manual_submission_required?: boolean | null;
+  manual_submission_reason?: string | null;
+  platform_url?: string | null;
+  civil_warning?: string | null;
+  civil_reply_message_id?: string | null;
   subject?: string | null;
   /** Author of a message draft. Absent on cards saved before this field existed. */
   draft_origin?: "parent_text" | "sage_wording";

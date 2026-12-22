@@ -355,6 +355,7 @@ async function ensureIncomingNotice(
     senderName: string;
     conversationId?: string | null;
     emailNotice?: boolean;
+    reviewNotice?: boolean;
   }
 ): Promise<{ notified: boolean; created: boolean }> {
   const pattern = messageRefPattern(input.messageId);
@@ -388,8 +389,14 @@ async function ensureIncomingNotice(
             .maybeSingle();
           const email = ((recipient as { email?: string | null } | null)?.email ?? "").trim();
           if (email) {
-            const { incomingEmailNoticeEnabled } = await import("@/lib/communication/preferences");
-            if (await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId)) {
+            const { incomingEmailNoticeEnabled, loadNotificationPreferences } = await import(
+              "@/lib/communication/preferences"
+            );
+            const prefs = await loadNotificationPreferences(admin, input.recipientUserId, input.caseId);
+            const allowed = input.reviewNotice
+              ? prefs.preferences.rejectedOrRevision
+              : await incomingEmailNoticeEnabled(admin, input.recipientUserId, input.caseId);
+            if (allowed) {
               const deepLink = await incomingSageDeepLink(
                 admin,
                 input.recipientUserId,
@@ -433,6 +440,8 @@ export async function announceIncomingMessage(
     failedAttachments?: AttachmentNotice[];
     /** Defaults to true. Repair paths can keep the in-app notice without sending email. */
     emailNotice?: boolean;
+    /** Civil Communicator rejection or revision notices use the review preference. */
+    reviewNotice?: boolean;
   }
 ): Promise<AnnounceResult> {
   const notice = await ensureIncomingNotice(admin, input);
@@ -821,6 +830,8 @@ export async function deliverParentMessage(
     senderId: string;
     body: string;
     recipientEmail: string;
+    /** Actual provider destination. Civil Communicator uses its routing address, not the co-parent email. */
+    routingEmail?: string | null;
     subject?: string | null;
     /** A reply names the thread. Absent means a new conversation, unless emailThreadId matches. */
     conversationId?: string | null;
@@ -1098,11 +1109,12 @@ export async function deliverParentMessage(
     (conversation.emailThreadId ? `Re: ${conversation.subject}` : conversation.subject) ||
     "Message";
   await admin.from("messages").update({ delivery_status: "sending", current_status: "pending" }).eq("id", messageId);
+  const transmitTo = (input.routingEmail ?? "").trim() || recipientEmail;
   const transmitted = input.transmit
     ? await input.transmit({
         messageId,
         conversationId: conversation.id,
-        recipientEmail,
+        recipientEmail: transmitTo,
         body,
         subject,
       })
@@ -1111,10 +1123,10 @@ export async function deliverParentMessage(
         senderId: input.senderId,
         messageId,
         conversationId: conversation.id,
-        recipientEmail,
+        recipientEmail: transmitTo,
         body,
         subject,
-        emailThreadId: conversation.emailThreadId,
+        emailThreadId: input.emailThreadId || conversation.emailThreadId,
       });
   if (transmitted.status === "email_accepted" && transmitted.emailMessageId) {
     await admin.from("messages").update(acceptedEmailFields(transmitted.emailMessageId)).eq("id", messageId);

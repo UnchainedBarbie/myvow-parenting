@@ -79,7 +79,9 @@ Civil Communicator is the first supported external platform.
 - Preserve platform-specific submission and review statuses.
 - Support changing platforms without losing historical records.
 
-Pilot completion rule: confirmed Civil Communicator sender, connected Gmail, and a successful synchronization.
+Pilot completion rule: Civil Communicator selected, confirmed Civil Communicator sender, connected Gmail, registered communication email matching that Gmail address, and a successful synchronization.
+
+See `docs/architecture/civil-communicator-pilot.md` for the capabilities published by Civil Communicator and the unpublished gaps.
 
 ## Notifications
 

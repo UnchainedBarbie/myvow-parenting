@@ -28,11 +28,19 @@ export type LedgerPdf = {
   pageCount: number;
   links: PdfLink[];
   pageHeightMm: number;
+  messagePages: Record<string, number>;
 };
 
 type Geom = { pageW: number; pageH: number; margin: number; bottom: number; contentW: number };
 type DrawnLine = { text: string; targetPage: number | null };
-type Cursor = { doc: jsPDF; y: number; links: PdfLink[]; geom: Geom; caseLabel: string };
+type Cursor = {
+  doc: jsPDF;
+  y: number;
+  links: PdfLink[];
+  geom: Geom;
+  caseLabel: string;
+  messagePages: Record<string, number>;
+};
 
 function geometry(orientation: "landscape" | "portrait"): Geom {
   const pageW = orientation === "landscape" ? TABLE_W : PORT_W;
@@ -162,7 +170,7 @@ function openDocument(
   const geom = geometry(orientation);
   const doc = new jsPDF({ unit: "mm", format: "letter", orientation });
   doc.setProperties({ title, subject: "MyVow Parenting communication record" });
-  const cursor: Cursor = { doc, y: geom.margin, links: [], geom, caseLabel: model.caseLabel };
+  const cursor: Cursor = { doc, y: geom.margin, links: [], geom, caseLabel: model.caseLabel, messagePages: {} };
   doc.setFont("times", "normal");
   doc.setFontSize(8);
   doc.setTextColor(74, 74, 74);
@@ -211,6 +219,7 @@ function finish(cursor: Cursor, verification: string, explanation: string): Ledg
     pageCount: pages,
     links: cursor.links,
     pageHeightMm: cursor.geom.pageH,
+    messagePages: cursor.messagePages,
   };
 }
 
@@ -433,7 +442,8 @@ export function buildChronologicalPdf(
 
 function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<string, EvidenceRef[]> | null) {
   const who = row.transcriptWho || directionLabel(row.direction);
-  ensure(cursor, 12);
+  ensure(cursor, 10);
+  cursor.messagePages[row.number] = currentPage(cursor.doc);
   cursor.doc.setFont("times", "bold");
   cursor.doc.setFontSize(11);
   cursor.doc.setTextColor(17, 17, 17);
@@ -450,19 +460,11 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
       cursor.doc.setFont("times", "bold");
       cursor.doc.setFontSize(11);
     }
-    cursor.y += 4.2;
+    cursor.y += 3.8;
   });
   writeLines(
     cursor,
-    plainLines(cursor.doc, `Message time: ${row.recordedLabel}`, cursor.geom.contentW),
-    cursor.geom.margin,
-    8,
-    "normal",
-    [51, 51, 51]
-  );
-  writeLines(
-    cursor,
-    plainLines(cursor.doc, `To: ${row.recipient}`, cursor.geom.contentW),
+    plainLines(cursor.doc, `From: ${row.sender}  To: ${row.recipient}  Time: ${row.recordedLabel}`, cursor.geom.contentW),
     cursor.geom.margin,
     8,
     "normal",
@@ -471,7 +473,7 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
   for (const line of row.deliveryLines) {
     writeLines(cursor, plainLines(cursor.doc, line, cursor.geom.contentW), cursor.geom.margin, 8, "normal", [51, 51, 51]);
   }
-  cursor.y += 0.8;
+  cursor.y += 0.4;
   cursor.doc.setFont("times", "normal");
   cursor.doc.setFontSize(10.5);
   writeLines(
@@ -506,11 +508,11 @@ function transcriptMessage(cursor: Cursor, row: CommunicationRow, evidence: Map<
       [22, 22, 22]
     );
   }
-  cursor.y += 0.6;
+  cursor.y += 0.4;
   cursor.doc.setDrawColor(208, 208, 208);
   cursor.doc.setLineWidth(0.2);
   cursor.doc.line(cursor.geom.margin, cursor.y, cursor.geom.pageW - cursor.geom.margin, cursor.y);
-  cursor.y += 2.2;
+  cursor.y += 1.6;
 }
 
 export function buildTranscriptPdf(

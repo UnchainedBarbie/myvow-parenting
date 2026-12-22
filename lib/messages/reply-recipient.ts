@@ -5,6 +5,12 @@ import { loadPreferredOutboundChannel } from "@/lib/communication/preferences";
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { gmailSendDisposition } from "@/lib/gmail/send";
 import { outgoingLifecycle } from "@/lib/messages/outgoing-lifecycle";
+import { loadCommunicationPlatform } from "@/lib/communication/preferences";
+import {
+  civilCommunicatorOutboundDecision,
+  observedCivilSubcategory,
+} from "@/lib/civil-communicator/outbound";
+import { CIVIL_COMMUNICATOR_PLATFORM_URL } from "@/lib/civil-communicator/official";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -19,7 +25,16 @@ export type OutgoingProposalFields = {
   sending_channel?: string | null;
   sending_address?: string | null;
   channel_error?: string | null;
+  routing_email?: string | null;
+  communication_platform?: string | null;
+  manual_submission_required?: boolean | null;
+  manual_submission_reason?: string | null;
+  platform_url?: string | null;
+  civil_warning?: string | null;
+  civil_reply_message_id?: string | null;
+  subject?: string | null;
   draft?: string | null;
+  revised_text?: string | null;
   approved?: boolean | null;
   executed?: boolean | null;
   result_message_id?: string | null;
@@ -28,6 +43,9 @@ export type OutgoingProposalFields = {
   send_claim_at?: string | null;
   send_error?: string | null;
   transmission_status?: string | null;
+  attached_document_id?: string | null;
+  attached_file_name?: string | null;
+  attached_file_url?: string | null;
 };
 
 /** The co-parent address a reply card should use when the draft did not store one. */
@@ -149,7 +167,7 @@ export async function prepareOutgoingProposals<T extends OutgoingProposalFields>
     caseId: input.caseId,
   });
 
-  return input.proposals.map((proposal) => {
+  const prepared = input.proposals.map((proposal) => {
     if (proposal.type !== "reply_coparent") return proposal;
     const next = { ...proposal };
     if (!(next.recipient_email ?? "").trim()) {
@@ -178,6 +196,100 @@ export async function prepareOutgoingProposals<T extends OutgoingProposalFields>
       }
     }
     return next as T & OutgoingProposalFields;
+  });
+  return applyCivilCommunicatorRouting(admin, {
+    caseId: input.caseId,
+    senderId: input.senderId,
+    conversationId: input.conversationId,
+    proposals: prepared,
+  });
+}
+
+async function applyCivilCommunicatorRouting<T extends OutgoingProposalFields>(
+  admin: Admin,
+  input: {
+    caseId: string;
+    senderId: string;
+    conversationId?: string | null;
+    proposals: (T & OutgoingProposalFields)[];
+  }
+): Promise<(T & OutgoingProposalFields)[]> {
+  const platform = await loadCommunicationPlatform(admin, input.senderId, input.caseId);
+  if (platform.platform !== "civil_communicator") {
+    return input.proposals.map((proposal) => ({
+      ...proposal,
+      communication_platform: platform.platform,
+      manual_submission_required: false,
+    }));
+  }
+  const connection = await loadGmailConnection(admin, input.senderId, input.caseId);
+  const gmailAddress =
+    connection && !("missing" in connection) ? (connection.gmail_address ?? "").trim() : "";
+  const conversationId = (input.conversationId ?? "").trim();
+  let capturedReplyMessageId: string | null = null;
+  if (conversationId) {
+    const latest = await admin
+      .from("messages")
+      .select("email_message_id, sender_external_email, direction")
+      .eq("case_id", input.caseId)
+      .eq("conversation_id", conversationId)
+      .eq("direction", "incoming")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    capturedReplyMessageId =
+      ((latest.data as { email_message_id?: string | null } | null)?.email_message_id ?? "").trim() || null;
+  }
+  const subjects = await admin
+    .from("civil_communicator_reviews")
+    .select("subject")
+    .eq("case_id", input.caseId)
+    .limit(50);
+  const observed = ((subjects.data ?? []) as { subject?: string | null }[])
+    .map((row) => observedCivilSubcategory(row.subject))
+    .filter((value): value is string => Boolean(value));
+
+  return input.proposals.map((proposal) => {
+    if (proposal.type !== "reply_coparent") return proposal;
+    const body = (proposal.revised_text ?? proposal.draft ?? "").trim();
+    const decision = civilCommunicatorOutboundDecision({
+      platform: "civil_communicator",
+      registeredEmail: platform.registeredEmail,
+      gmailAddress,
+      replyAddress: platform.civilReplyAddress,
+      body,
+      hasAttachments: Boolean(
+        (proposal.attached_document_id ?? "").trim() ||
+          (proposal.attached_file_name ?? "").trim() ||
+          (proposal.attached_file_url ?? "").trim()
+      ),
+      isReply: Boolean(conversationId),
+      capturedReplyMessageId,
+      subject: proposal.subject ?? null,
+      observedSubcategories: observed,
+    });
+    const next = {
+      ...proposal,
+      communication_platform: "civil_communicator",
+      platform_url: CIVIL_COMMUNICATOR_PLATFORM_URL,
+    };
+    if (decision.action === "send") {
+      next.routing_email = decision.routingEmail;
+      next.civil_reply_message_id = decision.inReplyTo;
+      next.manual_submission_required = false;
+      next.manual_submission_reason = null;
+      next.civil_warning = decision.warning;
+      next.channel_error = null;
+      next.sending_channel = "Civil Communicator via Gmail";
+      next.sending_address = gmailAddress || next.sending_address;
+    } else {
+      next.routing_email = null;
+      next.manual_submission_required = true;
+      next.manual_submission_reason = decision.reason;
+      next.civil_warning = null;
+      next.channel_error = decision.reason;
+    }
+    return next;
   });
 }
 

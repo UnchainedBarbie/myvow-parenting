@@ -42,6 +42,9 @@ assert.equal(
     confirmedSenderCount: 1,
     gmailConnected: true,
     lastSuccessfulSyncAt: null,
+    platformSelected: true,
+    registeredEmail: "parent@gmail.com",
+    gmailAddress: "parent@gmail.com",
   }),
   false
 );
@@ -50,8 +53,22 @@ assert.equal(
     confirmedSenderCount: 1,
     gmailConnected: true,
     lastSuccessfulSyncAt: "2026-12-20T18:00:00.000Z",
+    platformSelected: true,
+    registeredEmail: "parent@gmail.com",
+    gmailAddress: "parent@gmail.com",
   }),
   true
+);
+assert.equal(
+  civilCommunicatorSetupComplete({
+    confirmedSenderCount: 1,
+    gmailConnected: true,
+    lastSuccessfulSyncAt: "2026-12-20T18:00:00.000Z",
+    platformSelected: true,
+    registeredEmail: "registered@example.com",
+    gmailAddress: "parent@gmail.com",
+  }),
+  false
 );
 assert.equal(plannedChannels()[0]?.available, false);
 assert.match(plannedChannels()[0]?.reason ?? "", /not available yet/);

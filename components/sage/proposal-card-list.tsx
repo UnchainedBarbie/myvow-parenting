@@ -548,6 +548,14 @@ export function ProposalCardList({
                     {p.subject ? ` · ${p.subject}` : ""}
                   </p>
                 ) : null}
+                {p.type === "reply_coparent" && (p.routing_email ?? "").trim() ? (
+                  <p className="text-[11px] leading-snug text-foreground-secondary break-words">
+                    Civil Communicator routing: {p.routing_email}
+                  </p>
+                ) : null}
+                {p.type === "reply_coparent" && (p.civil_warning ?? "").trim() ? (
+                  <p className="text-[11px] leading-snug text-[#8A6A2F]">{p.civil_warning}</p>
+                ) : null}
                 {p.type === "reply_coparent" && (p.sending_channel || p.sending_address) ? (
                   <p className="text-[11px] leading-snug text-foreground-secondary break-words">
                     From: {p.sending_channel || "Communication channel"}
@@ -562,7 +570,33 @@ export function ProposalCardList({
                     {(p.recipient_clarification ?? "").trim() || "Who should receive this message?"}
                   </p>
                 ) : null}
-                {p.type === "reply_coparent" && !done && !historical && (p.channel_error ?? "").trim() ? (
+                {p.type === "reply_coparent" && !done && !historical && p.manual_submission_required ? (
+                  <div className="space-y-1" data-testid="civil-manual-submission">
+                    <p className="text-[11px] leading-snug text-[#8A6A2F]">
+                      {p.manual_submission_reason || p.channel_error}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="text-[11px] text-[#5B7A52] hover:underline"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(proposalMessageText(p));
+                        }}
+                      >
+                        Copy Message
+                      </button>
+                      <a
+                        href={p.platform_url || "https://www.civilcommunicator.com"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-[#5B7A52] hover:underline"
+                      >
+                        Open Platform
+                      </a>
+                    </div>
+                  </div>
+                ) : null}
+                {p.type === "reply_coparent" && !done && !historical && (p.channel_error ?? "").trim() && !p.manual_submission_required ? (
                   <p
                     className="text-[11px] leading-snug text-[#C7524A]"
                     data-testid="outgoing-channel-error"

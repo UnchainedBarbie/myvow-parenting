@@ -40,10 +40,22 @@ export async function assembleCommunicationPdf(
   build: (evidence: Map<string, EvidenceRef[]> | null) => LedgerPdf,
   files: SupportingFile[],
   includeAttachments: boolean
-): Promise<{ pdf: Buffer; bundle: { name: string; buffer: Buffer }[]; warnings: string[] }> {
+): Promise<{
+  pdf: Buffer;
+  bundle: { name: string; buffer: Buffer }[];
+  warnings: string[];
+  pageCount: number;
+  messagePages: Record<string, number>;
+}> {
   if (!includeAttachments || files.length === 0) {
     const ledger = build(includeAttachments ? new Map() : null);
-    return { pdf: ledger.buffer, bundle: [], warnings: [] };
+    return {
+      pdf: ledger.buffer,
+      bundle: [],
+      warnings: [],
+      pageCount: ledger.pageCount,
+      messagePages: ledger.messagePages,
+    };
   }
 
   const unique = dedupeSupportingFiles(files);
@@ -78,5 +90,11 @@ export async function assembleCommunicationPdf(
 
   const appended = await appendSupportingFiles(ledger.buffer, unique, "attachments");
   const pdf = await applyPdfLinks(appended.pdf, ledger.links, ledger.pageHeightMm);
-  return { pdf, bundle: appended.bundle, warnings: evidenceWarnings(unique) };
+  return {
+    pdf,
+    bundle: appended.bundle,
+    warnings: evidenceWarnings(unique),
+    pageCount: ledger.pageCount,
+    messagePages: ledger.messagePages,
+  };
 }

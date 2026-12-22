@@ -4,13 +4,16 @@ import { resolve } from "node:path";
 import {
   activationRequiresConfirmation,
   civilCommunicatorReadiness,
+  civilCommunicatorStatusSummary,
   formatLocalSyncTime,
   invitationLabel,
   participationLabel,
   platformAfterTabBrowse,
   platformForTab,
+  presentCivilCommunicatorSenders,
   sameEmail,
   tabForPlatform,
+  visibleFieldValue,
 } from "@/lib/communication/channel-ui";
 
 assert.equal(tabForPlatform("civil_communicator"), "civil_communicator");
@@ -45,12 +48,48 @@ assert.doesNotMatch(ready.connection, /authenticated|signed in to Civil Communic
 
 assert.equal(participationLabel("external", false), "Does not use MyVow");
 assert.equal(invitationLabel("external"), "No MyVow invitation");
+assert.equal(visibleFieldValue(""), "Not set");
+assert.equal(visibleFieldValue("Kevin"), "Kevin");
+assert.match(
+  civilCommunicatorStatusSummary({
+    setupComplete: true,
+    gmailConnected: true,
+    registeredEmail: "parent@gmail.com",
+    senderCount: 2,
+  }),
+  /Ready/
+);
+
+const defaultsOnly = presentCivilCommunicatorSenders([]);
+assert.deepEqual(
+  defaultsOnly.map((row) => row.email),
+  ["response@cc-messaging.com", "no-reply@cc-messaging.com"]
+);
+assert.equal(defaultsOnly.every((row) => row.standard), true);
+
+const preserved = presentCivilCommunicatorSenders([
+  { id: "custom-1", email: "alerts@cc-messaging.example" },
+  { id: "std-1", email: "response@cc-messaging.com" },
+]);
+assert.equal(preserved.some((row) => row.email === "alerts@cc-messaging.example" && row.standard === false), true);
+assert.equal(preserved.filter((row) => row.standard).length, 2);
 
 const channelsUi = readFileSync(resolve("components/settings/communication-channels.tsx"), "utf8");
 assert.match(channelsUi, /MyVow/);
 assert.match(channelsUi, /Civil Communicator/);
 assert.match(channelsUi, /Activate Channel/);
 assert.match(channelsUi, /activationRequiresConfirmation|Confirm/);
+assert.match(channelsUi, /Confirmed sender addresses/);
+assert.match(channelsUi, /Add sender/);
+assert.match(channelsUi, /Check mail now/);
+assert.match(channelsUi, /max-w-xl/);
+assert.match(channelsUi, /text-base font-medium text-\[#3D3D3D\]/);
+assert.doesNotMatch(channelsUi, /justify-between sm:gap-4/);
+const advancedIndex = channelsUi.indexOf("visibleTab === \"civil_communicator\"");
+const ccBlock = channelsUi.slice(advancedIndex);
+assert.ok(ccBlock.indexOf("Confirmed sender addresses") < ccBlock.indexOf("Advanced settings"));
+assert.ok(ccBlock.indexOf("Check mail now") < ccBlock.indexOf("Advanced settings"));
+assert.ok(ccBlock.indexOf("Outgoing routing address") > ccBlock.indexOf("Advanced settings"));
 assert.doesNotMatch(channelsUi, /CoparentManagement/);
 assert.doesNotMatch(channelsUi, /Login email/);
 assert.doesNotMatch(channelsUi, /Document forwarding/);

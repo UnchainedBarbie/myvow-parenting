@@ -7,14 +7,16 @@ import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import {
   CHANNEL_TABS,
   activationRequiresConfirmation,
-  civilCommunicatorReadiness,
+  civilCommunicatorStatusSummary,
   formatLocalSyncTime,
   invitationLabel,
   participationLabel,
   platformForTab,
+  presentCivilCommunicatorSenders,
   sameEmail,
   tabForPlatform,
   tabLabel,
+  visibleFieldValue,
   type ChannelTabId,
   type CommunicationPlatform,
 } from "@/lib/communication/channel-ui";
@@ -27,7 +29,7 @@ type ChannelState = {
   gmailStatus: string;
   coparentEmails: string[];
   coparentName: string | null;
-  civilCommunicatorSenders: { id: string; email: string }[];
+  civilCommunicatorSenders: { id: string; email: string; standard?: boolean }[];
   civilCommunicatorSetupComplete: boolean;
   communicationPlatform: CommunicationPlatform;
   registeredCommunicationEmail: string | null;
@@ -47,11 +49,11 @@ type CoparentIdentity = {
   userId: string | null;
 };
 
-function Row({ label, value }: { label: string; value: string }) {
+function Field({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-      <p className="text-xs text-foreground-secondary">{label}</p>
-      <p className="text-sm text-foreground sm:text-right break-all">{value}</p>
+    <div className="space-y-0.5">
+      <p className="text-xs text-[#6B6B6B]">{label}</p>
+      <p className="text-base font-medium text-[#3D3D3D] break-all">{visibleFieldValue(value)}</p>
     </div>
   );
 }
@@ -120,18 +122,19 @@ export function CommunicationChannels() {
   const activeTab = tabForPlatform(activePlatform);
   const visibleTab = selectedTab ?? activeTab;
   const gmailConnected = channel?.gmailStatus === "connected";
-  const coparentName = identity?.displayName || family?.name || channel?.coparentName || "Not set";
-  const coparentEmail = family?.email || channel?.coparentEmails[0] || "Not set";
+  const coparentName = identity?.displayName || family?.name || channel?.coparentName || "";
+  const coparentEmail = family?.email || channel?.coparentEmails[0] || "";
   const connected = family?.status === "connected" || Boolean(identity?.userId);
   const canInvite = family?.status === "not_invited" || family?.status === "invited" || family?.status === "external";
   const registered = channel?.registeredCommunicationEmail ?? null;
   const gmailAddress = channel?.gmailAddress ?? null;
   const showGmailSeparately = Boolean(gmailAddress) && !sameEmail(gmailAddress, registered);
-  const readiness = civilCommunicatorReadiness({
+  const senders = presentCivilCommunicatorSenders(channel?.civilCommunicatorSenders ?? []);
+  const statusSummary = civilCommunicatorStatusSummary({
     setupComplete: channel?.civilCommunicatorSetupComplete === true,
     gmailConnected,
     registeredEmail: registered,
-    senderCount: channel?.civilCommunicatorSenders.length ?? 0,
+    senderCount: senders.length,
   });
 
   const tabIcon = useMemo(
@@ -245,6 +248,20 @@ export function CommunicationChannels() {
     await load();
   }
 
+  async function removeSender(id: string, email: string) {
+    const res = await fetch("/api/civil-communicator/senders", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, email }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showErrorToast(body.error ?? "The sender could not be removed.");
+      return;
+    }
+    await load();
+  }
+
   async function inviteCoparent() {
     const email = inviteEmail.trim();
     if (!email) {
@@ -256,7 +273,7 @@ export function CommunicationChannels() {
       const res = await fetch("/api/cases/invite-coparent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, name: coparentName !== "Not set" ? coparentName : undefined }),
+        body: JSON.stringify({ email, name: coparentName || undefined }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -294,7 +311,7 @@ export function CommunicationChannels() {
 
   function ActivateButton({ tab }: { tab: ChannelTabId }) {
     if (activeTab === tab) {
-      return <p className="text-xs text-[#5B7A52]">This is your active channel.</p>;
+      return <p className="text-sm font-medium text-[#5B7A52]">This is your active channel.</p>;
     }
     return (
       <Button
@@ -310,7 +327,7 @@ export function CommunicationChannels() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="max-w-xl space-y-4">
       {loadError ? (
         <div className="space-y-2">
           <p className="text-sm text-[#C3442D]">{loadError}</p>
@@ -323,233 +340,248 @@ export function CommunicationChannels() {
       {!channel && !loadError ? <p className="text-sm text-foreground-secondary">Loading communication settings…</p> : null}
 
       {channel ? (
-      <>
-      <div className="flex gap-1 overflow-x-auto border-b border-[#E8E4DC] pb-px">
-        {CHANNEL_TABS.map((tab) => {
-          const selected = visibleTab === tab.id;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setSelectedTab(tab.id);
-                setAdvancedOpen(false);
-                setManageOpen(false);
-                setInviteOpen(false);
-              }}
-              className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${
-                selected
-                  ? "border-[#5B7A52] text-[#3D3D3D] font-medium"
-                  : "border-transparent text-foreground-secondary hover:text-foreground"
-              }`}
-            >
-              {tabIcon[tab.id]}
-              {tab.label}
-              {active ? <span className="text-[11px] font-medium text-[#5B7A52]">Active</span> : null}
-            </button>
-          );
-        })}
-      </div>
-
-      {visibleTab === "myvow" ? (
-        <div className="divide-y divide-[#E8E4DC]">
-          <p className="pb-3 text-sm text-foreground-secondary">
-            Message your co-parent directly in MyVow. Sage can help you write, and the conversation stays in your family record.
-          </p>
-          <Row label="Co-parent" value={coparentName} />
-          <Row label="Participation" value={participationLabel(identity?.participationKind, connected)} />
-          <Row label="Connection" value={invitationLabel(family?.status)} />
-          <div className="flex flex-wrap items-center gap-2 pt-3">
-            {canInvite && family?.status !== "invited" ? (
-              <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => setInviteOpen((open) => !open)}>
-                Invite Co-parent
-              </Button>
-            ) : null}
-            {family?.status === "invited" ? (
-              <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void resendInvite()} disabled={busy}>
-                Resend invitation
-              </Button>
-            ) : null}
-            <ActivateButton tab="myvow" />
+        <>
+          <div className="flex gap-1 overflow-x-auto border-b border-[#E8E4DC]">
+            {CHANNEL_TABS.map((tab) => {
+              const selected = visibleTab === tab.id;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTab(tab.id);
+                    setAdvancedOpen(false);
+                    setManageOpen(false);
+                    setInviteOpen(false);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${
+                    selected
+                      ? "border-[#5B7A52] text-[#3D3D3D] font-medium"
+                      : "border-transparent text-foreground-secondary hover:text-foreground"
+                  }`}
+                >
+                  {tabIcon[tab.id]}
+                  {tab.label}
+                  {active ? <span className="text-[11px] font-medium text-[#5B7A52]">Active</span> : null}
+                </button>
+              );
+            })}
           </div>
-          {inviteOpen ? (
-            <div className="space-y-2 pt-3">
-              <p className="text-xs text-foreground-secondary">
-                An invitation is sent only when you choose to send it. Viewing this tab does not invite anyone.
+
+          {visibleTab === "myvow" ? (
+            <div className="space-y-3">
+              <p className="text-sm text-[#6B6B6B]">
+                Message your co-parent directly in MyVow. Sage can help you write, and the conversation stays in your family record.
               </p>
-              <input
-                value={inviteEmail}
-                onChange={(event) => setInviteEmail(event.target.value)}
-                placeholder="Co-parent email"
-                className="flex h-9 w-full max-w-sm rounded-md border border-input bg-background px-2 py-1 text-sm"
-              />
-              <Button type="button" size="sm" className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white" onClick={() => void inviteCoparent()} disabled={busy}>
-                Send invitation
-              </Button>
+              <Field label="Co-parent" value={coparentName} />
+              <Field label="Participation" value={participationLabel(identity?.participationKind, connected)} />
+              <Field label="Connection" value={invitationLabel(family?.status)} />
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {canInvite && family?.status !== "invited" ? (
+                  <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => setInviteOpen((open) => !open)}>
+                    Invite Co-parent
+                  </Button>
+                ) : null}
+                {family?.status === "invited" ? (
+                  <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void resendInvite()} disabled={busy}>
+                    Resend invitation
+                  </Button>
+                ) : null}
+                <ActivateButton tab="myvow" />
+              </div>
+              {inviteOpen ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-[#6B6B6B]">
+                    An invitation is sent only when you choose to send it. Viewing this tab does not invite anyone.
+                  </p>
+                  <input
+                    value={inviteEmail}
+                    onChange={(event) => setInviteEmail(event.target.value)}
+                    placeholder="Co-parent email"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-[#3D3D3D]"
+                  />
+                  <Button type="button" size="sm" className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white" onClick={() => void inviteCoparent()} disabled={busy}>
+                    Send invitation
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
-        </div>
-      ) : null}
 
-      {visibleTab === "email" ? (
-        <div className="space-y-4">
-          <div className="divide-y divide-[#E8E4DC]">
-            <p className="pb-2 text-sm font-medium text-foreground">Connect your own Gmail</p>
-            <Row label="Connected email" value={gmailAddress ?? "Not connected"} />
-            <Row
-              label="Status"
-              value={
-                gmailConnected
-                  ? "Connected"
-                  : channel?.gmailStatus === "expired"
-                    ? "Reconnect needed"
-                    : "Not connected"
-              }
-            />
-            <Row label="Last checked" value={formatLocalSyncTime(channel?.lastSuccessfulSyncAt)} />
-            <Row label="Co-parent email" value={coparentEmail} />
-            <div className="flex flex-wrap items-center gap-2 py-3">
-              <Button
-                size="sm"
-                className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-                onClick={() => {
-                  window.location.href = "/api/gmail/oauth/start";
-                }}
-                disabled={busy || channel?.configured === false}
-              >
-                {gmailConnected || channel?.gmailStatus === "expired" ? "Reconnect" : "Connect Gmail"}
-              </Button>
-              {gmailConnected ? (
-                <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void disconnect()} disabled={busy}>
-                  Disconnect
-                </Button>
-              ) : null}
-              <ActivateButton tab="email" />
-            </div>
-          </div>
+          {visibleTab === "email" ? (
+            <div className="space-y-4">
+              <div className="space-y-3">
+                <p className="text-sm font-medium text-[#3D3D3D]">Connect your own Gmail</p>
+                <Field label="Connected email" value={gmailAddress ?? ""} />
+                <Field
+                  label="Status"
+                  value={
+                    gmailConnected
+                      ? "Connected"
+                      : channel.gmailStatus === "expired"
+                        ? "Reconnect needed"
+                        : "Not connected"
+                  }
+                />
+                <Field label="Last checked" value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)} />
+                <Field label="Co-parent email" value={coparentEmail} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
+                    onClick={() => {
+                      window.location.href = "/api/gmail/oauth/start";
+                    }}
+                    disabled={busy || channel.configured === false}
+                  >
+                    {gmailConnected || channel.gmailStatus === "expired" ? "Reconnect" : "Connect Gmail"}
+                  </Button>
+                  {gmailConnected ? (
+                    <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void disconnect()} disabled={busy}>
+                      Disconnect
+                    </Button>
+                  ) : null}
+                  <ActivateButton tab="email" />
+                </div>
+              </div>
 
-          <div className="border-t border-[#E8E4DC] pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-medium text-foreground">Use a MyVow email address</p>
-              <span className="text-[11px] text-foreground-secondary">Coming soon</span>
-            </div>
-            <p className="mt-1 text-sm text-foreground-secondary">
-              A dedicated MyVow address for co-parent email will be available here. It is not ready yet.
-            </p>
-          </div>
-
-          <div className="border-t border-[#E8E4DC] pt-2">
-            <button type="button" className="text-xs text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-              {advancedOpen ? "Hide advanced settings" : "Advanced settings"}
-            </button>
-            {advancedOpen ? (
-              <div className="mt-2 space-y-2">
-                <p className="text-xs text-foreground-secondary">
-                  MyVow checks connected Gmail automatically, including when you are signed out.
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-[#3D3D3D]">Use a MyVow email address</p>
+                  <span className="text-xs text-[#6B6B6B]">Coming soon</span>
+                </div>
+                <p className="text-sm text-[#6B6B6B]">
+                  A dedicated MyVow address for co-parent email will be available here. It is not ready yet.
                 </p>
-                {channel?.lastError ? <p className="text-xs text-[#C3442D]">{channel.lastError}</p> : null}
+              </div>
+
+              <div>
+                <button type="button" className="text-xs text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
+                  {advancedOpen ? "Hide advanced settings" : "Advanced settings"}
+                </button>
+                {advancedOpen ? (
+                  <div className="mt-2 space-y-2">
+                    <p className="text-xs text-[#6B6B6B]">
+                      MyVow checks connected Gmail automatically, including when you are signed out.
+                    </p>
+                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
+                    {gmailConnected ? (
+                      <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void syncNow()} disabled={busy}>
+                        Check mail now
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {visibleTab === "civil_communicator" ? (
+            <div className="space-y-4">
+              <p className="text-sm text-[#6B6B6B]">
+                Use Civil Communicator for co-parent messages, and let Sage help you review and keep the record.
+                MyVow reads those messages from your connected Gmail. It does not sign in to Civil Communicator.
+              </p>
+              <Field label="Status" value={statusSummary} />
+              <Field label="Last checked" value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)} />
+              <Field label="Co-parent" value={coparentName} />
+              <Field label="Registered email" value={registered ?? ""} />
+              {showGmailSeparately ? <Field label="Connected Gmail" value={gmailAddress ?? ""} /> : null}
+
+              <div className="space-y-2">
+                <p className="text-xs text-[#6B6B6B]">Confirmed sender addresses</p>
+                <ul className="space-y-1">
+                  {senders.map((sender) => (
+                    <li key={sender.id} className="flex items-center justify-between gap-3">
+                      <span className="text-base font-medium text-[#3D3D3D] break-all">{sender.email}</span>
+                      {sender.standard ? (
+                        <span className="shrink-0 text-xs text-[#6B6B6B]">Standard</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs text-[#5B7A52] hover:underline"
+                          onClick={() => void removeSender(sender.id, sender.email)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={senderEmail}
+                    onChange={(event) => setSenderEmail(event.target.value)}
+                    placeholder="Add a confirmed sender"
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-[#3D3D3D]"
+                  />
+                  <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void addSender()}>
+                    Add sender
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => setManageOpen((open) => !open)}>
+                  Manage Connection
+                </Button>
                 {gmailConnected ? (
                   <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void syncNow()} disabled={busy}>
                     Check mail now
                   </Button>
                 ) : null}
+                <ActivateButton tab="civil_communicator" />
               </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
 
-      {visibleTab === "civil_communicator" ? (
-        <div className="space-y-3">
-          <p className="text-sm text-foreground-secondary">
-            Use Civil Communicator for co-parent messages, and let Sage help you review and keep the record.
-            MyVow reads those messages from your connected Gmail. It does not sign in to Civil Communicator.
-          </p>
-          <div className="divide-y divide-[#E8E4DC]">
-            <Row label="Setup" value={readiness.configuration} />
-            <Row label="Mail connection" value={readiness.connection} />
-            <Row label="Co-parent" value={coparentName} />
-            <Row label="Registered email" value={registered ?? "Not set"} />
-            {showGmailSeparately ? <Row label="Connected Gmail" value={gmailAddress ?? "Not connected"} /> : null}
-            <Row label="Automatic checking" value={gmailConnected ? "On" : "Off"} />
-            <Row label="Last checked" value={formatLocalSyncTime(channel?.lastSuccessfulSyncAt)} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => setManageOpen((open) => !open)}>
-              Manage Connection
-            </Button>
-            <ActivateButton tab="civil_communicator" />
-          </div>
-          {manageOpen ? (
-            <div className="space-y-2 border-t border-[#E8E4DC] pt-3">
-              <p className="text-xs text-foreground-secondary">
-                Connect the Gmail address registered with Civil Communicator. Saving this address does not change your active channel.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-                  onClick={() => {
-                    window.location.href = "/api/gmail/oauth/start";
-                  }}
-                  disabled={busy || channel?.configured === false}
-                >
-                  {gmailConnected || channel?.gmailStatus === "expired" ? "Reconnect Gmail" : "Connect Gmail"}
-                </Button>
-              </div>
-              <label className="block text-xs text-foreground-secondary">Registered communication email</label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  value={registeredEmail}
-                  onChange={(event) => setRegisteredEmail(event.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
-                />
-                <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void saveRegisteredEmail()} disabled={busy}>
-                  Save
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          <div className="border-t border-[#E8E4DC] pt-2">
-            <button type="button" className="text-xs text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-              {advancedOpen ? "Hide advanced settings" : "Advanced settings"}
-            </button>
-            {advancedOpen ? (
-              <div className="mt-2 space-y-3">
-                <div>
-                  <p className="text-xs text-foreground-secondary">Confirmed Civil Communicator senders</p>
-                  <ul className="mt-1 space-y-1 text-sm text-foreground">
-                    {(channel?.civilCommunicatorSenders ?? []).map((sender) => (
-                      <li key={sender.id}>{sender.email}</li>
-                    ))}
-                  </ul>
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              {manageOpen ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-[#6B6B6B]">
+                    Connect the Gmail address registered with Civil Communicator. Saving this address does not change your active channel.
+                  </p>
+                  <Button
+                    size="sm"
+                    className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
+                    onClick={() => {
+                      window.location.href = "/api/gmail/oauth/start";
+                    }}
+                    disabled={busy || channel.configured === false}
+                  >
+                    {gmailConnected || channel.gmailStatus === "expired" ? "Reconnect Gmail" : "Connect Gmail"}
+                  </Button>
+                  <label className="block text-xs text-[#6B6B6B]">Registered communication email</label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
-                      value={senderEmail}
-                      onChange={(event) => setSenderEmail(event.target.value)}
-                      placeholder="Add a confirmed sender"
-                      className="flex h-9 w-full max-w-xs rounded-md border border-input bg-background px-2 py-1 text-sm"
+                      value={registeredEmail}
+                      onChange={(event) => setRegisteredEmail(event.target.value)}
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-[#3D3D3D]"
                     />
-                    <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void addSender()}>
-                      Add sender
+                    <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void saveRegisteredEmail()} disabled={busy}>
+                      Save
                     </Button>
                   </div>
                 </div>
-                <Row label="Outgoing routing address" value={channel?.civilCommunicatorReplyAddress ?? "Not set"} />
-                {channel?.lastError ? <p className="text-xs text-[#C3442D]">{channel.lastError}</p> : null}
-                {gmailConnected ? (
-                  <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => void syncNow()} disabled={busy}>
-                    Check mail now
-                  </Button>
+              ) : null}
+
+              <div>
+                <button type="button" className="text-xs text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
+                  {advancedOpen ? "Hide advanced settings" : "Advanced settings"}
+                </button>
+                {advancedOpen ? (
+                  <div className="mt-2 space-y-3">
+                    <Field label="Outgoing routing address" value={channel.civilCommunicatorReplyAddress ?? ""} />
+                    <p className="text-xs text-[#6B6B6B]">
+                      MyVow checks connected Gmail automatically, including when you are signed out.
+                    </p>
+                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : (
+                      <p className="text-sm font-medium text-[#3D3D3D]">No synchronization errors.</p>
+                    )}
+                  </div>
                 ) : null}
               </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      </>
+            </div>
+          ) : null}
+        </>
       ) : null}
 
       {pendingPlatform ? (

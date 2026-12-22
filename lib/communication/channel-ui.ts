@@ -1,3 +1,5 @@
+import { CIVIL_COMMUNICATOR_SERVICE_ADDRESSES } from "@/lib/civil-communicator/parse";
+
 export type CommunicationPlatform = "ordinary_email" | "civil_communicator" | "direct_myvow";
 
 export type ChannelTabId = "myvow" | "email" | "civil_communicator";
@@ -72,6 +74,55 @@ export function civilCommunicatorReadiness(input: {
     ? "Reading Civil Communicator mail from Gmail"
     : "Gmail is not connected";
   return { configuration, connection };
+}
+
+export function civilCommunicatorStatusSummary(input: {
+  setupComplete: boolean;
+  gmailConnected: boolean;
+  registeredEmail: string | null;
+  senderCount: number;
+}): string {
+  const readiness = civilCommunicatorReadiness(input);
+  const checking = input.gmailConnected ? "Checking automatically" : "Automatic checking off";
+  return `${readiness.configuration} · ${readiness.connection} · ${checking}`;
+}
+
+export function isStandardCivilCommunicatorSender(email: string | null | undefined): boolean {
+  const value = (email ?? "").trim().toLowerCase();
+  return (CIVIL_COMMUNICATOR_SERVICE_ADDRESSES as readonly string[]).includes(value);
+}
+
+/** Show the two standard Civil Communicator senders, then any saved custom addresses. */
+export function presentCivilCommunicatorSenders(
+  stored: { id?: string | null; email?: string | null }[]
+): { id: string; email: string; standard: boolean }[] {
+  const seen = new Set<string>();
+  const rows: { id: string; email: string; standard: boolean }[] = [];
+  for (const email of CIVIL_COMMUNICATOR_SERVICE_ADDRESSES) {
+    const match = stored.find((row) => (row.email ?? "").trim().toLowerCase() === email);
+    rows.push({
+      id: (match?.id ?? "").trim() || `default:${email}`,
+      email,
+      standard: true,
+    });
+    seen.add(email);
+  }
+  for (const row of stored) {
+    const email = (row.email ?? "").trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    rows.push({
+      id: (row.id ?? "").trim() || email,
+      email,
+      standard: false,
+    });
+    seen.add(email);
+  }
+  return rows;
+}
+
+export function visibleFieldValue(value: string | null | undefined, fallback = "Not set"): string {
+  const text = (value ?? "").trim();
+  return text || fallback;
 }
 
 export function participationLabel(kind: string | null | undefined, connected: boolean): string {

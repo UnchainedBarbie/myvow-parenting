@@ -22,6 +22,7 @@ import { loadGmailConnection } from "@/lib/gmail/connection";
 import { gmailOAuthConfigured } from "@/lib/gmail/oauth";
 import { isMissingRelation } from "@/lib/record/record-categories";
 import { loadActiveCoparentIdentity } from "@/lib/cases/coparent-identity";
+import { presentCivilCommunicatorSenders } from "@/lib/communication/channel-ui";
 
 async function coparentCommunicationEmails(
   admin: Parameters<typeof loadGmailConnection>[0],
@@ -83,9 +84,10 @@ export async function GET() {
     (preferredChannel !== "existing_ingest" && Boolean(gmail));
   const ingestEmail = ((caseRow.data as { ingest_email?: string | null } | null)?.ingest_email ?? "").trim() || null;
   const loginEmail = ((userRow.data as { email?: string | null } | null)?.email ?? "").trim() || null;
-  const civilSenders = senders.error && isMissingRelation(senders.error)
+  const storedSenders = senders.error && isMissingRelation(senders.error)
     ? []
     : ((senders.data ?? []) as { id: string; email: string }[]);
+  const civilSenders = presentCivilCommunicatorSenders(storedSenders);
   const lastSyncAt = gmail?.last_sync_at ?? null;
   const lastError = gmail?.last_error ?? null;
   const activeChannels = deriveActiveChannels({

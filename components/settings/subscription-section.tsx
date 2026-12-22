@@ -2,9 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+import {
+  PLAN_CATALOG,
+  planById,
+  planPriceId,
+  planStatusLabel,
+  type PlanDefinition,
+  type PlanId,
+} from "@/lib/billing/plans";
 
 type SubscriptionResponse = {
   subscription_status: string | null;
@@ -13,19 +20,12 @@ type SubscriptionResponse = {
   pilot_user: boolean | null;
 };
 
-type Tier = "free" | "plus" | "pro";
-
-const PLUS_PRICE_ID =
-  process.env.NEXT_PUBLIC_STRIPE_PLUS_PRICE_ID ?? "";
-const PRO_PRICE_ID =
-  process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID ?? "";
-
 export function SubscriptionSection() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<SubscriptionResponse | null>(null);
-  const [plusLoading, setPlusLoading] = useState(false);
-  const [proLoading, setProLoading] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [busyPlan, setBusyPlan] = useState<PlanId | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function SubscriptionSection() {
         }
         const data = (await res.json()) as SubscriptionResponse;
         if (!cancelled) setState(data);
-      } catch (e) {
+      } catch {
         if (!cancelled) {
           showErrorToast("Unable to load subscription status.");
         }
@@ -60,47 +60,24 @@ export function SubscriptionSection() {
   }, []);
 
   if (loading && !state) {
-    return (
-      <Card className="shadow-card border-border rounded-card">
-        <CardContent className="px-4 py-4 text-sm text-foreground-secondary">
-          Loading subscription…
-        </CardContent>
-      </Card>
-    );
+    return <p className="text-sm text-[#6B6B6B]">Loading subscription…</p>;
   }
 
   const pilot = state?.pilot_user === true;
+  const plan = planById(state?.subscription_tier);
+  const statusLabel = planStatusLabel({
+    status: state?.subscription_status,
+    periodEnd: state?.subscription_period_end,
+    pilot,
+  });
 
-  if (pilot) {
-    return (
-      <Card className="shadow-card border-border rounded-card">
-        <CardHeader className="pb-2 px-4 pt-4">
-          <CardTitle className="font-heading text-lg text-foreground">
-            Your subscription
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 pb-4 space-y-2">
-          <span className="inline-flex items-center rounded-full bg-[#EEF2E9] px-3 py-1 text-xs font-medium text-[#5B7A52]">
-            Pilot Member — Free for Life 🌱
-          </span>
-          <p className="text-sm text-foreground-secondary">
-            Thank you for being an early believer in MyVow.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const rawTier = (state?.subscription_tier ?? "free").toLowerCase();
-  const tier: Tier =
-    rawTier === "plus" || rawTier === "pro" ? (rawTier as Tier) : "free";
-
-  async function handleUpgrade(priceId: string, setBusy: (v: boolean) => void) {
+  async function handleUpgrade(next: PlanDefinition) {
+    const priceId = planPriceId(next);
     if (!priceId) {
       showErrorToast("Subscription price is not configured.");
       return;
     }
-    setBusy(true);
+    setBusyPlan(next.id);
     try {
       const res = await fetch("/api/stripe/create-checkout", {
         method: "POST",
@@ -124,10 +101,10 @@ export function SubscriptionSection() {
       } else {
         throw new Error("No checkout URL returned");
       }
-    } catch (e) {
+    } catch {
       showErrorToast("Unable to start checkout. Please try again.");
     } finally {
-      setBusy(false);
+      setBusyPlan(null);
     }
   }
 
@@ -148,101 +125,91 @@ export function SubscriptionSection() {
       } else {
         throw new Error("No portal URL returned");
       }
-    } catch (e) {
+    } catch {
       showErrorToast("Unable to open billing portal. Please try again.");
     } finally {
       setPortalLoading(false);
     }
   }
 
-  if (tier === "free") {
+  if (pilot) {
     return (
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className="shadow-card border-border rounded-card">
-          <CardHeader className="pb-2 px-4 pt-4">
-            <CardTitle className="font-heading text-lg text-foreground">
-              Plus — $12.99 / month
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-4 text-sm text-foreground-secondary space-y-2">
-            <ul className="list-disc pl-5 space-y-1">
-              <li>Unlimited message history</li>
-              <li>Enhanced reports and exports</li>
-              <li>Priority support</li>
-            </ul>
-            <Button
-              type="button"
-              className="mt-3 rounded-full"
-              disabled={plusLoading}
-              onClick={() => handleUpgrade(PLUS_PRICE_ID, setPlusLoading)}
-            >
-              {plusLoading ? "Starting checkout…" : "Upgrade to Plus"}
-            </Button>
-          </CardContent>
-        </Card>
-        <Card className="shadow-card border-border rounded-card">
-          <CardHeader className="pb-2 px-4 pt-4">
-            <CardTitle className="font-heading text-lg text-foreground">
-              Pro — $24.99 / month
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-4 text-sm text-foreground-secondary space-y-2">
-            <ul className="list-disc pl-5 space-y-1">
-              <li>Everything in Plus</li>
-              <li>Advanced AI insights and flags</li>
-              <li>Priority court-ready export tools</li>
-            </ul>
-            <Button
-              type="button"
-              className="mt-3 rounded-full"
-              disabled={proLoading}
-              onClick={() => handleUpgrade(PRO_PRICE_ID, setProLoading)}
-            >
-              {proLoading ? "Starting checkout…" : "Upgrade to Pro"}
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="max-w-xl space-y-2">
+        <p className="text-xs text-[#6B6B6B]">Current plan</p>
+        <p className="text-base font-medium text-[#3D3D3D]">Pilot Member — Free for Life</p>
+        <p className="text-sm text-[#6B6B6B]">Thank you for being an early believer in MyVow.</p>
       </div>
     );
   }
 
-  const tierLabel = tier === "plus" ? "Plus" : "Pro";
+  const canUpgrade = plan.id !== "pro";
 
   return (
-    <Card className="shadow-card border-border rounded-card">
-      <CardHeader className="pb-2 px-4 pt-4">
-        <CardTitle className="font-heading text-lg text-foreground">
-          Your subscription
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-4 pb-4 flex flex-col gap-3 text-sm text-foreground-secondary">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-[#EEF2E9] px-3 py-1 text-xs font-medium text-[#5B7A52]">
-            {tierLabel} member
-          </span>
-          {state?.subscription_period_end && (
-            <span className="text-xs text-foreground-secondary">
-              Renews on{" "}
-              {new Date(state.subscription_period_end).toLocaleDateString(
-                "en-US",
-                { month: "short", day: "numeric", year: "numeric" }
-              )}
-            </span>
-          )}
+    <div className="max-w-xl space-y-3">
+      <div className="space-y-0.5">
+        <p className="text-xs text-[#6B6B6B]">Current plan</p>
+        <p className="text-base font-medium text-[#3D3D3D]">{plan.name}</p>
+      </div>
+      <div className="space-y-0.5">
+        <p className="text-xs text-[#6B6B6B]">Price</p>
+        <p className="text-base font-medium text-[#3D3D3D]">{plan.priceLabel}</p>
+      </div>
+      <div className="space-y-0.5">
+        <p className="text-xs text-[#6B6B6B]">Status</p>
+        <p className="text-base font-medium text-[#3D3D3D]">{statusLabel}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-full h-8 text-xs"
+          disabled={portalLoading}
+          onClick={() => void handleManagePortal()}
+        >
+          {portalLoading ? "Opening…" : "Manage Subscription"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
+          onClick={() => setCompareOpen((open) => !open)}
+        >
+          {canUpgrade ? "Upgrade Plan" : "Compare Plans"}
+        </Button>
+      </div>
+      {compareOpen ? (
+        <div className="space-y-3 pt-1">
+          {PLAN_CATALOG.map((item) => (
+            <div key={item.id} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-sm font-medium text-[#3D3D3D]">
+                  {item.name}
+                  {item.id === plan.id ? " · Current" : ""}
+                </p>
+                <p className="text-sm font-medium text-[#3D3D3D]">{item.priceLabel}</p>
+              </div>
+              <ul className="space-y-0.5 text-xs text-[#6B6B6B]">
+                {item.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+              {item.id !== "free" && item.id !== plan.id ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full h-8 text-xs"
+                  disabled={busyPlan === item.id}
+                  onClick={() => void handleUpgrade(item)}
+                >
+                  {busyPlan === item.id ? "Starting checkout…" : `Upgrade to ${item.name}`}
+                </Button>
+              ) : null}
+            </div>
+          ))}
         </div>
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            className="rounded-full"
-            disabled={portalLoading}
-            onClick={handleManagePortal}
-          >
-            {portalLoading ? "Opening portal…" : "Manage subscription"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      ) : null}
+    </div>
   );
 }
-

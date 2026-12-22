@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, ChevronDown, Feather, Moon, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
 import { CoparentManagement } from "@/components/settings/coparent-management";
+import { SubscriptionSection } from "@/components/settings/subscription-section";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
 type AiModerationLevel = "off" | "standard" | "high";
@@ -89,11 +90,6 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   const [openPrivacy, setOpenPrivacy] = useState(false);
   const [openAccount, setOpenAccount] = useState(false);
 
-  const [currentPlan, setCurrentPlan] = useState<"FREE" | "PLUS" | "PRO">("FREE");
-  const [subscriptionStatus, setSubscriptionStatus] = useState<"active" | "canceled" | "none">(
-    "none"
-  );
-
   const [caseSettings, setCaseSettings] = useState<CaseSettings | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -110,7 +106,6 @@ export function SettingsContent({ profile }: SettingsContentProps) {
       : "America/Denver"
   );
 
-  const [emailNotifications, setEmailNotifications] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(false);
   const [notificationFrequency, setNotificationFrequency] = useState<"immediate" | "daily">("immediate");
 
@@ -175,104 +170,6 @@ export function SettingsContent({ profile }: SettingsContentProps) {
     load();
     return () => { cancelled = true; };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSubscription() {
-      try {
-        const res = await fetch("/api/subscription");
-        if (!res.ok) return;
-        const data = await res.json().catch(() => ({}));
-        if (cancelled) return;
-        const tier = (data.tier as string | undefined)?.toUpperCase();
-        if (tier === "PLUS" || tier === "PRO" || tier === "FREE") {
-          setCurrentPlan(tier);
-        } else if (tier === "STANDARD") {
-          setCurrentPlan("PLUS");
-        } else if (tier === "PREMIUM") {
-          setCurrentPlan("PRO");
-        } else {
-          setCurrentPlan("FREE");
-        }
-        const status = (data.status as string | undefined)?.toLowerCase();
-        if (status === "active" || status === "trialing") {
-          setSubscriptionStatus("active");
-        } else if (status === "canceled" || status === "cancel_at_period_end") {
-          setSubscriptionStatus("canceled");
-        } else {
-          setSubscriptionStatus("none");
-        }
-      } catch {
-        // ignore; fallback is FREE
-      }
-    }
-    loadSubscription();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const billingConfigured =
-    typeof process !== "undefined" &&
-    !!process.env.NEXT_PUBLIC_BILLING_ENABLED &&
-    process.env.NEXT_PUBLIC_BILLING_ENABLED === "true";
-
-  const goToBillingPlaceholder = useCallback(
-    (target?: string) => {
-      router.push("/billing");
-      showSuccessToast("Billing setup coming soon.");
-    },
-    [router]
-  );
-
-  const handleUpgrade = useCallback(
-    async (plan: "PLUS" | "PRO") => {
-      if (!billingConfigured) {
-        goToBillingPlaceholder(plan);
-        return;
-      }
-      try {
-        const res = await fetch("/api/billing/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.url) {
-          showErrorToast(
-            (data as { error?: string }).error ?? "Unable to start checkout. Please try again."
-          );
-          return;
-        }
-        window.location.href = data.url as string;
-      } catch {
-        showErrorToast("Unable to start checkout. Please try again.");
-      }
-    },
-    [billingConfigured, goToBillingPlaceholder]
-  );
-
-  const handleManagePlan = useCallback(async () => {
-    if (!billingConfigured) {
-      goToBillingPlaceholder("manage");
-      return;
-    }
-    try {
-      const res = await fetch("/api/billing/portal", {
-        method: "POST",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.url) {
-        showErrorToast(
-          (data as { error?: string }).error ?? "Unable to open billing portal. Please try again."
-        );
-        return;
-      }
-      window.location.href = data.url as string;
-    } catch {
-      showErrorToast("Unable to open billing portal. Please try again.");
-    }
-  }, [billingConfigured, goToBillingPlaceholder]);
 
   useEffect(() => {
     let cancelled = false;
@@ -369,6 +266,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   }
 
   const allSectionsOpen =
+    openFamily &&
     openChannels &&
     (showCommunication ? openCommunication : true) &&
     openNotifications &&
@@ -389,6 +287,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
           className="text-xs text-foreground-secondary hover:text-foreground underline cursor-pointer bg-transparent border-none p-0"
           onClick={() => {
             if (allSectionsOpen) {
+              setOpenFamily(false);
               setOpenChannels(false);
               setOpenCommunication(false);
               setOpenNotifications(false);
@@ -398,6 +297,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
               setOpenPrivacy(false);
               setOpenAccount(false);
             } else {
+              setOpenFamily(true);
               setOpenChannels(true);
               setOpenCommunication(true);
               setOpenNotifications(true);
@@ -417,106 +317,11 @@ export function SettingsContent({ profile }: SettingsContentProps) {
         open={openSubscription}
         onToggle={() => setOpenSubscription((o) => !o)}
         title="Subscription"
+        subtitle="Your current plan and billing"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-lg border border-border bg-background p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-                Free
-              </span>
-              {currentPlan === "FREE" ? (
-                <span className="rounded-full bg-emerald-600 text-white px-2.5 py-1 text-xs font-medium">
-                  Current plan
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="text-xs text-foreground-secondary underline hover:text-foreground bg-transparent border-none p-0"
-                  onClick={handleManagePlan}
-                >
-                  Downgrade to Free
-                </button>
-              )}
-            </div>
-            <p className="text-sm text-foreground-secondary flex-1">
-              Basic scheduling, documents, calendar
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-background p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-                Plus
-              </span>
-              {currentPlan === "PLUS" && (
-                <span className="rounded-full bg-emerald-600 text-white px-2.5 py-1 text-xs font-medium">
-                  Current plan
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-foreground-secondary flex-1">
-              Expense tracking, exports, shared visibility
-            </p>
-            <Button
-              size="sm"
-              className="mt-1 rounded-full h-8 text-xs"
-              disabled={currentPlan === "PLUS"}
-              onClick={() => handleUpgrade("PLUS")}
-            >
-              {currentPlan === "PLUS" ? "Current plan" : "Upgrade to Plus"}
-            </Button>
-          </div>
-          <div className="rounded-lg border border-border bg-background p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-                Pro
-              </span>
-              {currentPlan === "PRO" && (
-                <span className="rounded-full bg-emerald-600 text-white px-2.5 py-1 text-xs font-medium">
-                  Current plan
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-foreground-secondary flex-1">
-              AI moderation, court-ready reports, email ingestion, advanced analytics
-            </p>
-            <Button
-              size="sm"
-              className="mt-1 rounded-full h-8 text-xs"
-              disabled={currentPlan === "PRO"}
-              onClick={() => handleUpgrade("PRO")}
-            >
-              {currentPlan === "PRO" ? "Current plan" : "Upgrade to Pro"}
-            </Button>
-            {subscriptionStatus === "canceled" && (
-              <p className="mt-1 text-[11px] text-foreground-secondary">
-                Canceling at end of billing period.
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-foreground-secondary">
-            {subscriptionStatus === "canceled" && "Your subscription will end at the period end."}
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="text-xs text-foreground-secondary underline hover:text-foreground bg-transparent border-none p-0"
-              onClick={handleManagePlan}
-            >
-              Manage plan
-            </button>
-            {(currentPlan === "PLUS" || currentPlan === "PRO") && (
-              <button
-                type="button"
-                className="text-xs text-[#B3583B] underline hover:text-[#8F4630] bg-transparent border-none p-0"
-                onClick={handleManagePlan}
-              >
-                Cancel plan
-              </button>
-            )}
-          </div>
-        </div>
+        <Suspense fallback={<p className="text-sm text-[#6B6B6B]">Loading subscription…</p>}>
+          <SubscriptionSection />
+        </Suspense>
       </CollapsibleCard>
 
       <CollapsibleCard
@@ -729,18 +534,6 @@ export function SettingsContent({ profile }: SettingsContentProps) {
         title="Notifications"
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="email_notifications"
-              checked={emailNotifications}
-              onChange={(e) => setEmailNotifications(e.target.checked)}
-              className="rounded border-input"
-            />
-            <Label htmlFor="email_notifications" className="text-sm font-normal cursor-pointer">
-              Email notifications
-            </Label>
-          </div>
           <div className="flex items-center gap-2">
             <input
               type="checkbox"

@@ -49,6 +49,9 @@ export type MemberIdentityRow = {
   historical_user_id?: string | null;
   is_participating?: boolean | null;
   is_primary?: boolean | null;
+  invitation_status?: string | null;
+  invitation_sent_at?: string | null;
+  invitation_last_error?: string | null;
 };
 
 export function cleanName(value: string | null | undefined): string {
@@ -256,7 +259,7 @@ export function replaceConfirmationText(currentName: string): string {
 }
 
 const MEMBER_SELECT =
-  "id, user_id, role, child_id, display_name, invited_name, first_name, last_name, external_email, invited_email, civil_communicator_author_name, participation_kind, membership_status, historical_user_id, is_participating, is_primary, invitation_status";
+  "id, user_id, role, child_id, display_name, invited_name, first_name, last_name, external_email, invited_email, civil_communicator_author_name, participation_kind, membership_status, historical_user_id, is_participating, is_primary, invitation_status, invitation_sent_at, invitation_last_error";
 
 export async function loadCaseParentMembers(admin: Admin, caseId: string): Promise<MemberIdentityRow[]> {
   const detailed = await admin.from("case_members").select(MEMBER_SELECT).eq("case_id", caseId).eq("role", "parent");
@@ -264,7 +267,7 @@ export async function loadCaseParentMembers(admin: Admin, caseId: string): Promi
   const withoutChild = await admin
     .from("case_members")
     .select(
-      "id, user_id, role, display_name, invited_name, first_name, last_name, external_email, invited_email, civil_communicator_author_name, participation_kind, membership_status, historical_user_id, is_participating, is_primary, invitation_status"
+      "id, user_id, role, display_name, invited_name, first_name, last_name, external_email, invited_email, civil_communicator_author_name, participation_kind, membership_status, historical_user_id, is_participating, is_primary, invitation_status, invitation_sent_at, invitation_last_error"
     )
     .eq("case_id", caseId)
     .eq("role", "parent");
@@ -283,6 +286,21 @@ export function activeCoparentMember(members: MemberIdentityRow[], viewerId: str
       (row) => isActiveParentMembership(row) && (row.user_id ?? "").trim() !== viewerId
     ) ?? null
   );
+}
+
+/** One current co-parent membership for Family, Profile, Communication Channels, and Sage. */
+export async function loadActiveCoparentIdentity(
+  admin: Admin,
+  caseId: string,
+  viewerId: string
+): Promise<{
+  members: MemberIdentityRow[];
+  member: MemberIdentityRow | null;
+  identity: CoparentIdentity | null;
+}> {
+  const members = await loadCaseParentMembers(admin, caseId);
+  const member = activeCoparentMember(members, viewerId);
+  return { members, member, identity: presentCoparentIdentity(member) };
 }
 
 async function saveMemberEmail(

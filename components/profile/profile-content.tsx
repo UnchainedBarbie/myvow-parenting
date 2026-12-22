@@ -168,11 +168,12 @@ export function ProfileContent({
   children,
   courtOrders,
   accountNumber,
-  coparent = null,
+  coparent: coparentProp = null,
   caseId = null,
   appMode: appModeProp = null,
 }: ProfileContentProps) {
   const router = useRouter();
+  const [coparent, setCoparent] = useState(coparentProp);
   const [openYourInfo, setOpenYourInfo] = useState(false);
   const [openFamily, setOpenFamily] = useState(false);
   const [openCourtOrders, setOpenCourtOrders] = useState(false);
@@ -395,6 +396,25 @@ export function ProfileContent({
       })
       .finally(() => { if (!cancelled) setKidsLabelsLoading(false); });
     return () => { cancelled = true; };
+  }, [caseId]);
+
+  useEffect(() => {
+    setCoparent(coparentProp);
+  }, [coparentProp]);
+
+  useEffect(() => {
+    if (!caseId) return;
+    async function refreshFamilyCoparent() {
+      const res = await fetch("/api/cases/coparent");
+      const data = (await res.json().catch(() => ({}))) as { family?: CoparentRow | null };
+      if (!res.ok) return;
+      setCoparent(data.family ?? null);
+    }
+    function onIdentityChanged() {
+      void refreshFamilyCoparent();
+    }
+    window.addEventListener("myvow:coparent-identity-changed", onIdentityChanged);
+    return () => window.removeEventListener("myvow:coparent-identity-changed", onIdentityChanged);
   }, [caseId]);
 
   async function saveKidsLabels() {

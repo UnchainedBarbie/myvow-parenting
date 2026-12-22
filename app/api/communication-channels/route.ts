@@ -21,42 +21,22 @@ import { CIVIL_COMMUNICATOR_REPLY_EMAIL } from "@/lib/civil-communicator/officia
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { gmailOAuthConfigured } from "@/lib/gmail/oauth";
 import { isMissingRelation } from "@/lib/record/record-categories";
+import { loadActiveCoparentIdentity } from "@/lib/cases/coparent-identity";
 
 async function coparentCommunicationEmails(
   admin: Parameters<typeof loadGmailConnection>[0],
   caseId: string,
   viewerId: string
 ): Promise<string[]> {
-  const detailed = await admin
-    .from("case_members")
-    .select("id, user_id, display_name, external_email, invited_email, membership_status")
-    .eq("case_id", caseId)
-    .eq("role", "parent");
-  const members = detailed.error
-    ? (
-        await admin
-          .from("case_members")
-          .select("id, user_id, display_name, external_email, invited_email")
-          .eq("case_id", caseId)
-          .eq("role", "parent")
-      ).data
-    : detailed.data;
-  const others = ((members ?? []) as {
-    id?: string | null;
-    user_id?: string | null;
-    external_email?: string | null;
-    invited_email?: string | null;
-    display_name?: string | null;
-    membership_status?: string | null;
-  }[]).filter((row) => (row.user_id ?? "") !== viewerId && (row.membership_status ?? "active") !== "replaced");
-  const memberIds = others.map((row) => (row.id ?? "").trim()).filter(Boolean);
-  const registered = memberIds.length
+  const { member, identity } = await loadActiveCoparentIdentity(admin, caseId, viewerId);
+  const memberId = (member?.id ?? "").trim();
+  const registered = memberId
     ? (
         await admin
           .from("case_member_emails")
           .select("email")
           .eq("case_id", caseId)
-          .in("case_member_id", memberIds)
+          .eq("case_member_id", memberId)
       ).data
     : [];
   const emails = new Set<string>();
@@ -64,11 +44,9 @@ async function coparentCommunicationEmails(
     const email = (row.email ?? "").trim().toLowerCase();
     if (email) emails.add(email);
   }
-  for (const row of others) {
-    for (const value of [row.external_email, row.invited_email]) {
-      const email = (value ?? "").trim().toLowerCase();
-      if (email) emails.add(email);
-    }
+  for (const value of [identity?.externalEmail, member?.external_email, member?.invited_email]) {
+    const email = (value ?? "").trim().toLowerCase();
+    if (email) emails.add(email);
   }
   return [...emails];
 }
@@ -78,24 +56,8 @@ async function coparentDisplayName(
   caseId: string,
   viewerId: string
 ): Promise<string | null> {
-  const detailed = await admin
-    .from("case_members")
-    .select("user_id, display_name, membership_status")
-    .eq("case_id", caseId)
-    .eq("role", "parent");
-  const members = detailed.error
-    ? (
-        await admin
-          .from("case_members")
-          .select("user_id, display_name")
-          .eq("case_id", caseId)
-          .eq("role", "parent")
-      ).data
-    : detailed.data;
-  const other = ((members ?? []) as { user_id?: string | null; display_name?: string | null; membership_status?: string | null }[]).find(
-    (row) => (row.user_id ?? "") !== viewerId && (row.membership_status ?? "active") !== "replaced"
-  );
-  return (other?.display_name ?? "").trim() || null;
+  const { identity } = await loadActiveCoparentIdentity(admin, caseId, viewerId);
+  return (identity?.displayName ?? "").trim() || null;
 }
 
 export async function GET() {

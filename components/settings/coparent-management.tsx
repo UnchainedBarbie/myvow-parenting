@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+
+function notifyCoparentIdentityChanged() {
+  window.dispatchEvent(new Event("myvow:coparent-identity-changed"));
+}
 
 type CoparentIdentity = {
   id: string | null;
@@ -56,6 +61,8 @@ export function CoparentManagement({
   const [restoreDocumentIds, setRestoreDocumentIds] = useState<string[]>([]);
   const [correctionReason, setCorrectionReason] = useState("");
   const [canReplace, setCanReplace] = useState(false);
+  const [replaceError, setReplaceError] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     const res = await fetch("/api/cases/coparent");
@@ -98,6 +105,8 @@ export function CoparentManagement({
       showSuccessToast("Co-parent information saved. No invitation was sent.");
       setOpen(false);
       await load();
+      notifyCoparentIdentityChanged();
+      router.refresh();
     } finally {
       setSaving(false);
     }
@@ -105,6 +114,7 @@ export function CoparentManagement({
 
   async function openReplace() {
     setReplaceOpen(true);
+    setReplaceError(null);
     setConfirmReplace(false);
     setTestMessageIds([]);
     setTestDocumentIds([]);
@@ -166,10 +176,13 @@ export function CoparentManagement({
 
   async function saveReplace() {
     if (!confirmReplace) {
-      showErrorToast("Confirm the replacement before continuing.");
+      const message = "Confirm the replacement before continuing.";
+      setReplaceError(message);
+      showErrorToast(message);
       return;
     }
     setSaving(true);
+    setReplaceError(null);
     try {
       const res = await fetch("/api/cases/coparent/replace", {
         method: "POST",
@@ -182,14 +195,26 @@ export function CoparentManagement({
           testDocumentIds,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        coparent?: CoparentIdentity | null;
+      };
       if (!res.ok) {
-        showErrorToast(data.error ?? "The co-parent could not be replaced.");
+        const message = data.error ?? "The co-parent could not be replaced.";
+        setReplaceError(message);
+        showErrorToast(message);
         return;
       }
+      if (data.coparent) setCoparent(data.coparent);
       showSuccessToast("Co-parent replaced. Historical records were preserved.");
       setReplaceOpen(false);
       await load();
+      notifyCoparentIdentityChanged();
+      router.refresh();
+    } catch {
+      const message = "The replacement request failed before the server responded. Reload and try again.";
+      setReplaceError(message);
+      showErrorToast(message);
     } finally {
       setSaving(false);
     }
@@ -287,6 +312,7 @@ export function CoparentManagement({
               <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} />
               <span>I understand the current co-parent will lose access, historical records will stay attributed to the original sender, and no invitation will be sent.</span>
             </label>
+            {replaceError ? <p className="text-xs text-destructive">{replaceError}</p> : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" className="rounded-full h-8 text-xs" onClick={() => setReplaceOpen(false)}>Cancel</Button>
               <Button type="button" size="sm" className="rounded-full h-8 text-xs bg-[#D0705A] hover:bg-[#B85E4A] text-white" disabled={saving} onClick={() => void saveReplace()}>

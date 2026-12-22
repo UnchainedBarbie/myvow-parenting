@@ -8,17 +8,27 @@ export async function loadGmailAllowlist(
   admin: Admin,
   caseId: string
 ): Promise<{ emails: string[]; civilCommunicator: string[] }> {
-  const members = await admin.from("case_member_emails").select("email").eq("case_id", caseId);
+  const parentRows = await admin
+    .from("case_members")
+    .select("id, external_email, invited_email, membership_status, role")
+    .eq("case_id", caseId)
+    .eq("role", "parent");
+  const activeMemberIds = new Set(
+    ((parentRows.data ?? []) as {
+      id?: string | null;
+      membership_status?: string | null;
+    }[])
+      .filter((row) => (row.membership_status ?? "active") !== "replaced")
+      .map((row) => (row.id ?? "").trim())
+      .filter(Boolean)
+  );
+  const members = await admin.from("case_member_emails").select("email, case_member_id").eq("case_id", caseId);
   const emails = new Set(
-    ((members.data ?? []) as { email?: string }[])
+    ((members.data ?? []) as { email?: string; case_member_id?: string | null }[])
+      .filter((row) => activeMemberIds.size === 0 || activeMemberIds.has((row.case_member_id ?? "").trim()))
       .map((row) => (row.email ?? "").trim().toLowerCase())
       .filter(Boolean)
   );
-  const parentRows = await admin
-    .from("case_members")
-    .select("external_email, invited_email, membership_status, role")
-    .eq("case_id", caseId)
-    .eq("role", "parent");
   for (const row of (parentRows.data ?? []) as {
     external_email?: string | null;
     invited_email?: string | null;

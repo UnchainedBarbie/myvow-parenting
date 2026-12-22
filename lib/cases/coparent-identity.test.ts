@@ -22,6 +22,7 @@ import {
 } from "@/lib/cases/coparent-identity";
 import { recipientLabel } from "@/lib/reports/communication-record";
 import { inviteSlotAction, presentCoparent } from "@/lib/cases/coparent-invitation";
+import { knownCoparentsFromRows } from "@/lib/sage/known-coparents";
 import { civilCommunicatorAuthorIds } from "@/lib/civil-communicator/reconcile";
 import { civilCommunicatorOutboundDecision } from "@/lib/civil-communicator/outbound";
 import { CIVIL_COMMUNICATOR_REPLY_EMAIL } from "@/lib/civil-communicator/official";
@@ -137,6 +138,63 @@ const presented = presentCoparent({
 assert.equal(presented.name, "Kevin");
 assert.equal(presented.status, "external");
 assert.equal(presented.email, null);
+
+const staleReplacedLogin = presentCoparent({
+  currentUserId: "owner-1",
+  activeMemberId: "new",
+  members: [
+    {
+      id: "owner",
+      userId: "owner-1",
+      displayName: "Allison",
+      externalEmail: null,
+      status: "connected",
+      sentAt: null,
+      lastError: null,
+      membershipStatus: "active",
+    },
+    {
+      id: "old",
+      userId: "test-user",
+      displayName: "CoParent Test",
+      externalEmail: "test@example.com",
+      status: "connected",
+      sentAt: null,
+      lastError: null,
+      membershipStatus: "replaced",
+    },
+    {
+      id: "new",
+      userId: null,
+      displayName: "Kevin",
+      externalEmail: null,
+      status: "not_invited",
+      sentAt: null,
+      lastError: null,
+      membershipStatus: "active",
+      participationKind: "external",
+    },
+  ],
+  users: [{ id: "test-user", fullName: "CoParent Test", email: "test@example.com" }],
+  addresses: [{ caseMemberId: "old", email: "test@example.com", isReply: true }],
+});
+assert.equal(staleReplacedLogin.name, "Kevin");
+assert.equal(staleReplacedLogin.status, "external");
+assert.equal(staleReplacedLogin.email, null);
+
+assert.deepEqual(
+  knownCoparentsFromRows(
+    [
+      { id: "owner", user_id: "owner-1", display_name: "Allison", membership_status: "active" },
+      { id: "old", user_id: null, display_name: "CoParent Test", membership_status: "replaced" },
+      { id: "new", user_id: null, display_name: "Kevin", membership_status: "active" },
+    ],
+    [],
+    [{ case_member_id: "old", email: "test@example.com", is_reply: true }],
+    "owner-1"
+  ),
+  [{ name: "Kevin", email: null }]
+);
 
 assert.deepEqual(
   civilCommunicatorAuthorIds("K. Example", [

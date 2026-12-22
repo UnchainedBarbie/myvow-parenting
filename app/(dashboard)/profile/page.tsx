@@ -1,4 +1,5 @@
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { loadActiveCoparentIdentity } from "@/lib/cases/coparent-identity";
 import { presentCoparent } from "@/lib/cases/coparent-invitation";
 import { redirect } from "next/navigation";
 import { ProfileContent, type CourtOrderRow } from "@/components/profile/profile-content";
@@ -11,14 +12,27 @@ export default async function ProfilePage() {
   if (!user) redirect("/login");
 
   const admin = getServiceRoleClient();
-  const { data: membership } = await admin
+  const membershipResult = await admin
     .from("case_members")
-    .select("case_id")
+    .select("case_id, membership_status")
     .eq("user_id", user.id)
     .limit(1)
     .maybeSingle();
-
-  const caseId = membership?.case_id ?? null;
+  const membership = membershipResult.error
+    ? (
+        await admin
+          .from("case_members")
+          .select("case_id")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle()
+      ).data
+    : membershipResult.data;
+  const membershipRow = membership as { case_id?: string | null; membership_status?: string | null } | null;
+  const caseId =
+    membershipRow?.case_id && (membershipRow.membership_status ?? "active") !== "replaced"
+      ? membershipRow.case_id
+      : null;
 
   let appMode: string | null = null;
   let familyCode: string | null = null;
@@ -51,28 +65,8 @@ export default async function ProfilePage() {
   } | null = null;
 
   if (caseId) {
-    const withDelivery = await admin
-      .from("case_members")
-      .select("id, user_id, display_name, external_email, invitation_status, invitation_sent_at, invitation_last_error, membership_status, participation_kind")
-      .eq("case_id", caseId);
-    const membersResult = withDelivery.error
-      ? await admin
-          .from("case_members")
-          .select("id, user_id, display_name, external_email, invitation_status, invitation_sent_at, invitation_last_error")
-          .eq("case_id", caseId)
-      : withDelivery;
-    const members = (membersResult.data ?? []) as {
-      id: string;
-      user_id: string | null;
-      display_name: string | null;
-      external_email: string | null;
-      invitation_status: string | null;
-      invitation_sent_at?: string | null;
-      invitation_last_error?: string | null;
-      membership_status?: string | null;
-      participation_kind?: string | null;
-    }[];
-    const otherIds = members.map((member) => member.user_id).filter((id): id is string => Boolean(id) && id !== user.id);
+    const { members, member } = await loadActiveCoparentIdentity(admin, caseId, user.id);
+    const otherIds = members.map((row) => row.user_id).filter((id): id is string => Boolean(id) && id !== user.id);
     const userRows = otherIds.length
       ? await admin.from("users").select("id, full_name, email").in("id", otherIds)
       : { data: [] };
@@ -82,16 +76,17 @@ export default async function ProfilePage() {
       .eq("case_id", caseId);
     coparent = presentCoparent({
       currentUserId: user.id,
-      members: members.map((member) => ({
-        id: member.id,
-        userId: member.user_id,
-        displayName: member.display_name,
-        externalEmail: member.external_email,
-        status: member.invitation_status,
-        sentAt: member.invitation_sent_at ?? null,
-        lastError: member.invitation_last_error ?? null,
-        membershipStatus: member.membership_status ?? null,
-        participationKind: member.participation_kind ?? null,
+      activeMemberId: member?.id ?? null,
+      members: members.map((row) => ({
+        id: (row.id ?? "").trim(),
+        userId: row.user_id ?? null,
+        displayName: row.display_name ?? null,
+        externalEmail: row.external_email ?? null,
+        status: row.invitation_status ?? null,
+        sentAt: row.invitation_sent_at ?? null,
+        lastError: row.invitation_last_error ?? null,
+        membershipStatus: row.membership_status ?? null,
+        participationKind: row.participation_kind ?? null,
       })),
       users: ((userRows.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map((row) => ({
         id: row.id,

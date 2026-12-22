@@ -287,6 +287,7 @@ export function acceptanceUpdate(userId: string): {
 
 export function presentCoparent(input: {
   currentUserId: string;
+  activeMemberId?: string | null;
   members: Array<{
     id: string;
     userId: string | null;
@@ -305,9 +306,11 @@ export function presentCoparent(input: {
     (member) =>
       member.userId !== input.currentUserId && (member.membershipStatus ?? "active") !== "replaced"
   );
+  const designatedId = (input.activeMemberId ?? "").trim();
+  const designated = designatedId ? others.find((member) => member.id === designatedId) : null;
   const active = others.find((member) => member.userId);
   const pending = others.find((member) => !member.userId);
-  const member = active ?? pending;
+  const member = designated ?? active ?? pending;
   if (!member) {
     return {
       id: null,

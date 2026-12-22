@@ -1,5 +1,6 @@
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import type { KnownCoparent } from "@/lib/sage/chat-intent";
+import { loadActiveCoparentIdentity } from "@/lib/cases/coparent-identity";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -85,25 +86,22 @@ export async function loadKnownCoparents(
   caseId: string,
   userId: string
 ): Promise<KnownCoparent[]> {
-  const detailed = await admin
-    .from("case_members")
-    .select("id, user_id, display_name, external_email, invited_email, invited_name, invitation_status, membership_status")
-    .eq("case_id", caseId)
-    .eq("role", "parent");
-  const fallback = detailed.error
-    ? await admin
-        .from("case_members")
-        .select("id, user_id, display_name, external_email, invited_email, invited_name, invitation_status")
-        .eq("case_id", caseId)
-        .eq("role", "parent")
-    : detailed;
-  if (fallback.error || !fallback.data) {
-    console.error("[sage/known-coparents] case_members", fallback.error?.message ?? "no rows");
-    return [];
-  }
-  const members = fallback.data as CaseParentRow[];
+  const { member } = await loadActiveCoparentIdentity(admin, caseId, userId);
+  if (!member?.id) return [];
+  const members: CaseParentRow[] = [
+    {
+      id: member.id,
+      user_id: member.user_id ?? null,
+      display_name: member.display_name ?? null,
+      external_email: member.external_email ?? null,
+      invited_email: member.invited_email ?? null,
+      invited_name: member.invited_name ?? null,
+      invitation_status: member.invitation_status ?? null,
+      membership_status: member.membership_status ?? "active",
+    },
+  ];
 
-  const ids = members.map((member) => clean(member.user_id)).filter((id) => id && id !== userId);
+  const ids = members.map((row) => clean(row.user_id)).filter((id) => id && id !== userId);
   const users: UserNameRow[] = [];
   if (ids.length > 0) {
     const { data: userRows } = await admin.from("users").select("id, full_name, email").in("id", ids);
@@ -116,7 +114,8 @@ export async function loadKnownCoparents(
   const { data: addressRows, error: addressError } = await admin
     .from("case_member_emails")
     .select("case_member_id, email, is_reply")
-    .eq("case_id", caseId);
+    .eq("case_id", caseId)
+    .eq("case_member_id", member.id);
   if (addressError) {
     console.error("[sage/known-coparents] case_member_emails", addressError.message);
   }

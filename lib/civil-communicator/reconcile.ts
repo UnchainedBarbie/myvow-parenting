@@ -1,5 +1,6 @@
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import type { CivilCommunicatorClassification } from "@/lib/civil-communicator/classify";
+import { loadCaseParentMembers } from "@/lib/cases/coparent-identity";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -111,31 +112,8 @@ export async function resolveCivilCommunicatorAuthor(
   input: { caseId: string; authorName: string | null }
 ): Promise<{ userId: string | null; ambiguous: boolean }> {
   if (!(input.authorName ?? "").trim()) return { userId: null, ambiguous: true };
-  const detailed = await admin
-    .from("case_members")
-    .select("id, user_id, display_name, invited_name, first_name, last_name, civil_communicator_author_name, membership_status")
-    .eq("case_id", input.caseId)
-    .eq("role", "parent");
-  const members = detailed.error
-    ? await admin
-        .from("case_members")
-        .select("id, user_id, display_name, invited_name")
-        .eq("case_id", input.caseId)
-        .eq("role", "parent")
-    : detailed;
-  const matches = civilCommunicatorAuthorIds(
-    input.authorName,
-    (members.data ?? []) as {
-      id?: string | null;
-      user_id?: string | null;
-      display_name?: string | null;
-      invited_name?: string | null;
-      first_name?: string | null;
-      last_name?: string | null;
-      civil_communicator_author_name?: string | null;
-      membership_status?: string | null;
-    }[]
-  );
+  const members = await loadCaseParentMembers(admin, input.caseId);
+  const matches = civilCommunicatorAuthorIds(input.authorName, members);
   if (matches.length === 1 && !matches[0]?.startsWith("member:")) {
     return { userId: matches[0] ?? null, ambiguous: false };
   }

@@ -136,6 +136,11 @@ export function CommunicationChannels() {
     const gmail = params.get("gmail");
     if (gmail === "connected") showSuccessToast("Gmail connected.");
     if (gmail && gmail !== "connected") showErrorToast("Gmail could not be connected.");
+    function onIdentityChanged() {
+      void load();
+    }
+    window.addEventListener("myvow:coparent-identity-changed", onIdentityChanged);
+    return () => window.removeEventListener("myvow:coparent-identity-changed", onIdentityChanged);
   }, [load]);
 
   async function syncNow() {

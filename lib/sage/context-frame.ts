@@ -131,6 +131,8 @@ export type ContextFrame = {
   /** Labels from the obligation check, set only on the one rewrite of a rejected draft. */
   rejectedObligation?: string;
   capabilities: readonly ActionKind[];
+  /** Present only when Civil Communicator is the selected platform. */
+  civilCommunicatorGuidance?: string | null;
 };
 
 export type BuildContextFrameInput = {

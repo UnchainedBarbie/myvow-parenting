@@ -275,7 +275,13 @@ async function sageHeardAboutMessage(admin: Admin, userId: string, messageId: st
  */
 async function noteIncomingInConversationSession(
   admin: Admin,
-  input: { recipientUserId: string; conversationId: string; senderName: string; messageId: string }
+  input: {
+    recipientUserId: string;
+    conversationId: string;
+    senderName: string;
+    messageId: string;
+    content?: string;
+  }
 ): Promise<void> {
   const { data: conversation } = await admin
     .from("conversations")
@@ -292,7 +298,7 @@ async function noteIncomingInConversationSession(
     console.error("[deliver-parent-message] sage session:", session.error ?? "missing session");
     return;
   }
-  const content = incomingNoticeCopy(input.senderName);
+  const content = (input.content ?? "").trim() || incomingNoticeCopy(input.senderName);
   const journal = await admin.from("sage_journal_messages").insert({
     user_id: input.recipientUserId,
     role: "sage",
@@ -356,6 +362,7 @@ async function ensureIncomingNotice(
     conversationId?: string | null;
     emailNotice?: boolean;
     reviewNotice?: boolean;
+    reviewSummary?: string | null;
   }
 ): Promise<{ notified: boolean; created: boolean }> {
   const pattern = messageRefPattern(input.messageId);
@@ -375,8 +382,13 @@ async function ensureIncomingNotice(
       case_id: input.caseId,
       user_id: input.recipientUserId,
       type: "coparent_message",
-      title: "Message from your co-parent",
-      message: withMessageRef(incomingNoticeCopy(input.senderName), input.messageId),
+      title: input.reviewNotice ? "Civil Communicator review update" : "Message from your co-parent",
+      message: withMessageRef(
+        input.reviewNotice
+          ? "A Civil Communicator review notice is ready in Sage."
+          : incomingNoticeCopy(input.senderName),
+        input.messageId
+      ),
       priority: "normal",
     });
     if (!inserted.error) {
@@ -442,6 +454,7 @@ export async function announceIncomingMessage(
     emailNotice?: boolean;
     /** Civil Communicator rejection or revision notices use the review preference. */
     reviewNotice?: boolean;
+    reviewSummary?: string | null;
   }
 ): Promise<AnnounceResult> {
   const notice = await ensureIncomingNotice(admin, input);
@@ -454,7 +467,17 @@ export async function announceIncomingMessage(
   const read = input.readMessage ?? processInboundMessageForSage;
   const task = (async () => {
     try {
-      await read(input.messageId, input.failedAttachments ?? [], { recipientUserId: input.recipientUserId });
+      if (input.reviewNotice && (input.reviewSummary ?? "").trim()) {
+        await noteIncomingInConversationSession(admin, {
+          recipientUserId: input.recipientUserId,
+          conversationId,
+          senderName: input.senderName,
+          messageId: input.messageId,
+          content: input.reviewSummary ?? "",
+        });
+      } else {
+        await read(input.messageId, input.failedAttachments ?? [], { recipientUserId: input.recipientUserId });
+      }
     } catch (readError) {
       console.error("[deliver-parent-message] sage reading:", readError);
     }
@@ -466,6 +489,7 @@ export async function announceIncomingMessage(
           conversationId,
           senderName: input.senderName,
           messageId: input.messageId,
+          content: input.reviewSummary ?? undefined,
         });
       }
     } catch (noteError) {

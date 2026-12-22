@@ -210,6 +210,9 @@ export function draftRequestBody(frame: ContextFrame) {
           ),
           block("PRIVATE_OBJECTIVE", [frame.taskObjective?.outcome || interpretation?.outcome || ""]),
           block("PARENT_REQUEST", [frame.requestText]),
+          ...(frame.civilCommunicatorGuidance
+            ? [block("CIVIL_COMMUNICATOR", frame.civilCommunicatorGuidance.split("\n"))]
+            : []),
           frame.revisingDraft
             ? "Revise CURRENT_DRAFT. Keep the recipient and the purpose. Apply PARENT_REQUEST. State a known fact, then invite a correction. Do not open with a question unless the parent lacks a fact only the co-parent has. Do not add a greeting, a softener, or a hedge. Do not claim a record was checked."
             : frame.rejectedObligation
@@ -391,7 +394,22 @@ export function anthropicConversationActionModel(): ConversationActionModel {
   return {
     interpret: async (frame) =>
       parseActionInterpretation(await completeText(interpretRequestBody(frame))),
-    draftMessage: async (frame) => cleanDraft(await completeText(draftRequestBody(frame))),
+    draftMessage: async (frame) => {
+      let guidance = frame.civilCommunicatorGuidance ?? null;
+      if (!guidance && frame.caseId && frame.parentId) {
+        try {
+          const { getServiceRoleClient } = await import("@/lib/supabase/server");
+          const { civilCommunicatorDraftingGuidance } = await import("@/lib/civil-communicator/drafting");
+          guidance = await civilCommunicatorDraftingGuidance(getServiceRoleClient(), {
+            userId: frame.parentId,
+            caseId: frame.caseId,
+          });
+        } catch {
+          guidance = null;
+        }
+      }
+      return cleanDraft(await completeText(draftRequestBody({ ...frame, civilCommunicatorGuidance: guidance })));
+    },
     evaluateFidelity: (input) => fidelity.evaluate(input),
   };
 }

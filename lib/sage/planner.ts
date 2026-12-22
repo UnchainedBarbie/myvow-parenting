@@ -59,6 +59,8 @@ export type PlanContext = {
    * The only facts an outbound draft may repeat.
    */
   outbound_sources?: string;
+  /** Present only when Civil Communicator is the selected platform. */
+  civil_communicator_guidance?: string | null;
   /** Set when the co-parent asked for a time, date, place, or amount. */
   detail_request?: {
     question: string;
@@ -438,11 +440,14 @@ function draftProblems(
 async function draftCheckedOutbound(
   userPrompt: string,
   sources: string,
-  opts?: { retain?: RetainFacts; userAsked?: string }
+  opts?: { retain?: RetainFacts; userAsked?: string; civilCommunicatorGuidance?: string | null }
 ): Promise<string> {
   const allowed = sources.trim() || "(none)";
   const userAsked = opts?.userAsked ?? "";
-  const base = `${userPrompt}\n\nAllowed sources (the only facts you may use):\n${allowed}`;
+  const guidance = (opts as { civilCommunicatorGuidance?: string | null } | undefined)?.civilCommunicatorGuidance;
+  const base = `${userPrompt}${
+    guidance ? `\n\nCivil Communicator drafting considerations:\n${guidance}` : ""
+  }\n\nAllowed sources (the only facts you may use):\n${allowed}`;
   const firstRaw = await callAnthropicDraft(base, OUTBOUND_DRAFT_SYSTEM);
   const first = firstRaw ? conciseOutboundBody(firstRaw, userAsked) : null;
   const firstMissing = first ? draftProblems(first, sources, opts?.retain, userAsked) : null;
@@ -520,7 +525,11 @@ Unclear dates: ${ctx.resolved_dates
 
   const outbound =
     kind === "reply_coparent" || (kind === "ask_clarification" && !userCommand(ctx));
-  if (outbound) return draftCheckedOutbound(userPrompt, ctx.outbound_sources ?? "");
+  if (outbound) {
+    return draftCheckedOutbound(userPrompt, ctx.outbound_sources ?? "", {
+      civilCommunicatorGuidance: ctx.civil_communicator_guidance,
+    });
+  }
   const first = await callAnthropicDraft(userPrompt, DRAFT_SYSTEM);
   if (first) return first;
   const second = await callAnthropicDraft(userPrompt, DRAFT_SYSTEM);
@@ -552,6 +561,7 @@ export async function redraftMessage(params: {
   repairedObjective?: { current: GroundedIn | null };
   /** Set when a review was unavailable. A rejection does not set this; the draft is not returned. */
   validation?: { current: "unreviewed" | "verified" | "unverified" };
+  civilCommunicatorGuidance?: string | null;
 }): Promise<string | null> {
   const parentFacingClarification = isParentFacingQuestion(
     { type: params.proposalType, audience: params.audience },
@@ -605,12 +615,18 @@ User guidance: ${guidance}`;
   };
   const inRegister = (text: string | null) =>
     text ? applyMessageRegister(text, guidance, params.currentDraft) : null;
-  let drafted = inRegister(await draftCheckedOutbound(userPrompt, sources, { retain, userAsked: guidance }));
+  let drafted = inRegister(
+    await draftCheckedOutbound(userPrompt, sources, {
+      retain,
+      userAsked: guidance,
+      civilCommunicatorGuidance: params.civilCommunicatorGuidance,
+    })
+  );
   if (drafted && draftNeedsCorrection(drafted, objective)) {
     const corrected = inRegister(await draftCheckedOutbound(
       `${userPrompt}\nThe previous attempt missed the parent's point or copied PRIVATE or REJECTED. If the current draft is notice of a known fact, keep the statement, deadline, and invitation, and change only the named detail. Otherwise ask QUESTION. Do not paraphrase the previous attempt. Do not copy private strategy.`,
       sources,
-      { retain, userAsked: guidance }
+      { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance }
     ));
     if (corrected && !draftNeedsCorrection(corrected, objective)) drafted = corrected;
   }
@@ -634,7 +650,7 @@ User guidance: ${guidance}`;
         const repaired = await draftCheckedOutbound(
           `${userPrompt}\nThe draft did not fulfill the parent's request. If the current draft is notice of a known fact, keep the statement, the deadline, and the invitation to object, and change only the detail that was wrong. Otherwise ask this question instead: ${question}\nDo not paraphrase the previous attempt. Do not copy private strategy.`,
           sources,
-          { retain, userAsked: guidance }
+          { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance }
         );
         return repaired ? applyMessageRegister(repaired, guidance, params.currentDraft) : null;
       },

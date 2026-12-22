@@ -12,7 +12,12 @@ import {
   classifyCivilCommunicatorNotice,
   civilCommunicatorNoticeLabel,
 } from "@/lib/civil-communicator/classify";
-import { reconcileCivilCommunicatorReview } from "@/lib/civil-communicator/reconcile";
+import {
+  reconcileCivilCommunicatorReview,
+  resolveCivilCommunicatorAuthor,
+} from "@/lib/civil-communicator/reconcile";
+import { civilCommunicatorReviewNote } from "@/lib/civil-communicator/review-note";
+import { CIVIL_COMMUNICATOR_OBSERVED_CATEGORIES } from "@/lib/civil-communicator/parse";
 import { extractMailbox, gmailAllowlistQuery, loadGmailAllowlist } from "@/lib/gmail/allowlist";
 import { gmailGet, isTransientGmailError } from "@/lib/gmail/api";
 import {
@@ -143,6 +148,7 @@ async function announceImportedMessage(
     senderId: string | null;
     failedAttachments?: AttachmentNotice[];
     reviewNotice?: boolean;
+    reviewSummary?: string | null;
   }
 ) {
   const directory = await parentDirectory(admin, input.caseId, input.senderId ?? "");
@@ -154,6 +160,7 @@ async function announceImportedMessage(
     senderName: directory.senderName,
     failedAttachments: input.failedAttachments,
     reviewNotice: input.reviewNotice === true,
+    reviewSummary: input.reviewSummary ?? null,
   });
 }
 
@@ -413,6 +420,7 @@ export async function syncGmailConnection(
         fromEmail,
         subject: parsed.subject,
         body: parsed.text,
+        html: parsed.html,
         confirmedSenders: allowlist.civilCommunicator,
       });
 
@@ -434,7 +442,7 @@ export async function syncGmailConnection(
         }
         const ingested = await ingestMessage({
           case_id: connection.case_id,
-          original_content: parsed.text || parsed.subject || "[Civil Communicator notice]",
+          original_content: parsed.text || parsed.html || parsed.subject || "[Civil Communicator notice]",
           conversation_id: conversationId,
           sender_id: null,
           sender_external_email: fromEmail,
@@ -457,6 +465,11 @@ export async function syncGmailConnection(
             ...(extractMailbox(parsed.to) ? [{ role: "to" as const, address: extractMailbox(parsed.to)! }] : []),
           ],
         });
+        if (!ingested.created) {
+          duplicated += 1;
+          await recordSyncEvent(admin, connection, "duplicated", "Civil Communicator notice already stored.", rawMessage.id);
+          continue;
+        }
         const record = await admin
           .from("evidence_records")
           .select("id")
@@ -482,7 +495,18 @@ export async function syncGmailConnection(
             .eq("id", ingested.message_id)
             .is("external_comm_id", null);
         }
+        let submittedWording: string | null = null;
+        if (reconciled.matchedMessageId) {
+          const submitted = await admin
+            .from("messages")
+            .select("original_content")
+            .eq("id", reconciled.matchedMessageId)
+            .maybeSingle();
+          submittedWording =
+            ((submitted.data as { original_content?: string | null } | null)?.original_content ?? "").trim() || null;
+        }
         if (record.data?.id) {
+          const parsedNotice = civil.parsed;
           const reviewRow = {
             case_id: connection.case_id,
             message_id: ingested.message_id,
@@ -492,9 +516,22 @@ export async function syncGmailConnection(
             status: civil.status,
             notice_kind: civil.kind,
             subject: parsed.subject,
+            matched_message_id: reconciled.matchedMessageId,
+            provider_conversation_id: parsedNotice?.conversationId ?? null,
+            review_action: parsedNotice?.reviewAction ?? null,
+            review_codes: parsedNotice?.reviewCodes ?? [],
+            review_comment: parsedNotice?.reviewComment ?? null,
+            forwarded_wording: parsedNotice?.forwardedWording ?? null,
+            forwarded: parsedNotice?.forwarded ?? null,
+            author_name: parsedNotice?.authorName ?? null,
+            category: parsedNotice?.category ?? null,
+            subcategory: parsedNotice?.subcategory ?? null,
+            file_referenced: parsedNotice?.fileReferenced ?? null,
+            needs_review:
+              !reconciled.matchedMessageId || reconciled.ambiguous || civil.kind === "unknown",
           };
           const insertedReview = await admin.from("civil_communicator_reviews").insert(reviewRow);
-          if (insertedReview.error && /notice_kind|conversation_id/.test(insertedReview.error.message)) {
+          if (insertedReview.error) {
             await admin.from("civil_communicator_reviews").insert({
               case_id: connection.case_id,
               message_id: ingested.message_id,
@@ -513,47 +550,58 @@ export async function syncGmailConnection(
             detail: [
               parsed.subject,
               reconciled.matchedMessageId ? `matched ${reconciled.matchedMessageId}` : "unmatched",
-              reconciled.revisedWordingAvailable
-                ? "Revised wording is preserved on the review notice for comparison."
-                : null,
+              reconciled.ambiguous ? "association needs review" : null,
+              parsedNotice?.forwardedWording ? "forwarded wording preserved separately" : null,
               civil.kind === "accepted" ? "Acceptance is not confirmed delivery." : null,
-              civil.kind === "rejected" ? "Rejected communications are not received by the co-parent." : null,
+              civil.kind === "rejected" || parsedNotice?.forwarded === false
+                ? "Rejected communications are not received by the co-parent."
+                : null,
             ]
               .filter(Boolean)
               .join(" · "),
           });
         }
-        if (ingested.created) {
-          const failedAttachments = await saveIncomingAttachments(admin, {
-            caseId: connection.case_id,
-            userId: connection.user_id,
-            messageId: ingested.message_id,
-            subject: parsed.subject,
-            attachments: parsed.attachments,
-          });
-          await announceImportedMessage(admin, {
-            caseId: connection.case_id,
-            conversationId,
-            messageId: ingested.message_id,
-            recipientUserId: connection.user_id,
-            senderId: null,
-            failedAttachments,
-            reviewNotice: civil.kind === "rejected" || civil.kind === "revised" || civil.kind === "returned_draft",
-          });
-        }
+        const failedAttachments = await saveIncomingAttachments(admin, {
+          caseId: connection.case_id,
+          userId: connection.user_id,
+          messageId: ingested.message_id,
+          subject: parsed.subject,
+          attachments: parsed.attachments,
+        });
+        await announceImportedMessage(admin, {
+          caseId: connection.case_id,
+          conversationId,
+          messageId: ingested.message_id,
+          recipientUserId: connection.user_id,
+          senderId: null,
+          failedAttachments,
+          reviewNotice: true,
+          reviewSummary: civilCommunicatorReviewNote({
+            kind: civil.kind,
+            parsed: civil.parsed,
+            submittedWording,
+            ambiguous: reconciled.ambiguous,
+          }),
+        });
         imported += 1;
         continue;
       }
 
       const sender = await resolveInboundSender(connection.case_id, fromEmail);
-      const confirmedCivil = civil.matched;
+      const confirmedCivil = civil.matched && civil.officialCommunication;
+      const civilAuthor = confirmedCivil
+        ? await resolveCivilCommunicatorAuthor(admin, {
+            caseId: connection.case_id,
+            authorName: civil.parsed?.authorName ?? null,
+          })
+        : { userId: null, ambiguous: false };
       if ((!sender.isKnownCaseMember || !sender.caseMemberId) && !confirmedCivil) {
         unauthorized += 1;
         await recordSyncEvent(admin, connection, "unauthorized", "Sender is not a known case member.", rawMessage.id);
         continue;
       }
 
-      if (sender.caseMemberId) {
+      if (sender.caseMemberId && !confirmedCivil) {
         const intake = await recordEmailIntake(admin, {
           caseId: connection.case_id,
           caseMemberId: sender.caseMemberId,
@@ -584,9 +632,11 @@ export async function syncGmailConnection(
 
       const ingested = await ingestMessage({
         case_id: connection.case_id,
-        original_content: parsed.text || "[No message body]",
+        original_content: confirmedCivil
+          ? civil.parsed?.communicationBody || parsed.text || "[No message body]"
+          : parsed.text || "[No message body]",
         conversation_id: conversationId,
-        sender_id: sender.userId,
+        sender_id: confirmedCivil ? civilAuthor.userId : sender.userId,
         sender_external_email: fromEmail,
         recipient_email: extractMailbox(parsed.to),
         recipient_cc: parsed.cc,
@@ -615,6 +665,50 @@ export async function syncGmailConnection(
         continue;
       }
 
+      if (confirmedCivil) {
+        const metadata: Record<string, unknown> = {};
+        if (civil.commId) metadata.external_comm_id = civil.commId;
+        if (civil.parsed?.category) metadata.category = civil.parsed.category;
+        if (civil.parsed?.subcategory) metadata.sub_category = civil.parsed.subcategory;
+        if (Object.keys(metadata).length > 0) {
+          await admin.from("messages").update(metadata).eq("id", ingested.message_id);
+        }
+        const record = await admin
+          .from("evidence_records")
+          .select("id")
+          .eq("message_id", ingested.message_id)
+          .maybeSingle();
+        if (record.data?.id) {
+          const incomingReview = {
+            case_id: connection.case_id,
+            message_id: ingested.message_id,
+            conversation_id: conversationId,
+            evidence_record_id: record.data.id,
+            comm_id: civil.commId,
+            status: "unknown",
+            notice_kind: "incoming_coparent",
+            subject: parsed.subject,
+            provider_conversation_id: civil.parsed?.conversationId ?? null,
+            author_name: civil.parsed?.authorName ?? null,
+            category: civil.parsed?.category ?? null,
+            subcategory: civil.parsed?.subcategory ?? null,
+            file_referenced: civil.parsed?.fileReferenced ?? null,
+            needs_review: civilAuthor.ambiguous,
+          };
+          const insertedIncoming = await admin.from("civil_communicator_reviews").insert(incomingReview);
+          if (insertedIncoming.error) {
+            await admin.from("civil_communicator_reviews").insert({
+              case_id: connection.case_id,
+              message_id: ingested.message_id,
+              evidence_record_id: record.data.id,
+              comm_id: civil.commId,
+              status: "unknown",
+              subject: parsed.subject,
+            });
+          }
+        }
+      }
+
       const failedAttachments = await saveIncomingAttachments(admin, {
         caseId: connection.case_id,
         userId: connection.user_id,
@@ -627,7 +721,7 @@ export async function syncGmailConnection(
         conversationId,
         messageId: ingested.message_id,
         recipientUserId: connection.user_id,
-        senderId: sender.userId,
+        senderId: confirmedCivil ? civilAuthor.userId : sender.userId,
         failedAttachments,
       });
       imported += 1;

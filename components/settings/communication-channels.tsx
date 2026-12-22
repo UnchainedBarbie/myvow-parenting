@@ -422,7 +422,7 @@ export function CommunicationChannels() {
                 <div className="space-y-1 text-xs text-foreground-secondary">
                   <p>1. Connect the Gmail address registered with Civil Communicator.</p>
                   <p>2. Save that same address as the registered communication email.</p>
-                  <p>3. Add only confirmed Civil Communicator sender addresses. This does not change your registration.</p>
+                  <p>3. Confirmed Civil Communicator senders are response@cc-messaging.com and no-reply@cc-messaging.com. Classification uses the email content, not the sender alone. This does not change your registration.</p>
                   <p>4. Email replies can go to the documented routing address. New subjects must include a recognized subcategory.</p>
                   <p>5. Attachments must be uploaded in the Civil Communicator Shared Library. Email attachments are not supported.</p>
                   <p>6. Communications are limited to 1,000 characters. MyVow will not split or truncate approved wording.</p>

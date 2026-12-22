@@ -11,6 +11,7 @@ import {
   observedCivilSubcategory,
 } from "@/lib/civil-communicator/outbound";
 import { CIVIL_COMMUNICATOR_PLATFORM_URL } from "@/lib/civil-communicator/official";
+import { CIVIL_COMMUNICATOR_OBSERVED_CATEGORIES } from "@/lib/civil-communicator/parse";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -240,14 +241,25 @@ async function applyCivilCommunicatorRouting<T extends OutgoingProposalFields>(
     capturedReplyMessageId =
       ((latest.data as { email_message_id?: string | null } | null)?.email_message_id ?? "").trim() || null;
   }
-  const subjects = await admin
+  const detailedSubjects = await admin
     .from("civil_communicator_reviews")
-    .select("subject")
+    .select("subject, subcategory")
     .eq("case_id", input.caseId)
     .limit(50);
-  const observed = ((subjects.data ?? []) as { subject?: string | null }[])
-    .map((row) => observedCivilSubcategory(row.subject))
-    .filter((value): value is string => Boolean(value));
+  const subjects = detailedSubjects.error
+    ? await admin
+        .from("civil_communicator_reviews")
+        .select("subject")
+        .eq("case_id", input.caseId)
+        .limit(50)
+    : detailedSubjects;
+  const observed = [
+    ...CIVIL_COMMUNICATOR_OBSERVED_CATEGORIES.map((item) => item.subcategory),
+    ...((subjects.data ?? []) as { subject?: string | null; subcategory?: string | null }[]).flatMap((row) => [
+      observedCivilSubcategory(row.subcategory),
+      observedCivilSubcategory(row.subject),
+    ]),
+  ].filter((value): value is string => Boolean(value));
 
   return input.proposals.map((proposal) => {
     if (proposal.type !== "reply_coparent") return proposal;

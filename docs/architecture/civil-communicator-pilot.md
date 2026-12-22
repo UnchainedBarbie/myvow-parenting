@@ -26,13 +26,32 @@ This note records only capabilities published by Civil Communicator. It does not
 - The sender receives an email notification with the review action. For accepted or revised communications, the other party also receives a notification.
 - Acceptance is a review outcome. The published review process does not describe acceptance as independent delivery confirmation.
 
+## Observed email formats
+
+Confirmed service senders:
+
+- `response@cc-messaging.com`
+- `no-reply@cc-messaging.com`
+
+Both addresses can send communications or review notices. Classification uses the email content, not the sender alone.
+
+Incoming co-parent notifications include the actual communication body, then labeled fields such as Comm ID, Category, Sub-Category, From, and File. The service address is the transport sender. The From field is the actual author.
+
+Review Action Reports use Review Action, and may also include Review Code, Review Comment, Forwarded, Conversation ID, Subject, From, and File Referenced. Conversation ID and Comm ID are different identifiers. Comm IDs inside reviewer comments are not the identifier of the communication under review.
+
+Observed category combinations, not an exhaustive list:
+
+- Finance → Expenses
+- Legal → Conferral
+
+An Accepted action can include a Minor Revision code and forwarded wording. Rejected communications are not forwarded.
+
 ## Not published
 
-- The recognized category and subcategory list.
+- The complete recognized category and subcategory list.
 - An exact subject-line template beyond the requirement that a new email subject include a recognized subcategory.
-- The exact text layout of notification emails. The support page shows examples as images.
 
-MyVow does not invent those values. A new Civil Communicator email is offered only when the subject includes a subcategory already observed on a captured Civil Communicator email for the case. Otherwise Sage provides Copy Message and Open Platform.
+A new Civil Communicator email is offered when the subject includes an observed subcategory, including Expenses or Conferral, or a subcategory already captured for the case. Otherwise Sage provides Copy Message and Open Platform.
 
 ## Platform and transport
 
@@ -50,16 +69,16 @@ Confirmed Civil Communicator senders are classified as incoming co-parent commun
 
 Original authorized source emails are preserved. Administrative and review notices update the associated conversation and Sage chat and are excluded from the official Messages ledger. Unknown notices remain available for review and are not discarded.
 
-Classification of live Civil Communicator mail still needs actual notification samples. Until those samples are reviewed, keyword classification is limited to the notice names published by Civil Communicator. Unknown notices stay available in Sage and are not discarded.
+Incoming communications store the extracted body in Messages and keep the complete original MIME separately. Review notices are excluded from the official Messages ledger.
 
-Review notices are matched to an existing communication only when a labeled Communication ID is present, or to the latest outgoing message in the same conversation when no identifier is published in the captured email. Acceptance is recorded as a review outcome. It is not stored as confirmed delivery. A rejected communication is not treated as received by the co-parent. If a revised notice is captured, the preserved notice text is available in Sage for comparison with the parent-approved snapshot. The public documentation does not publish the revised-email layout, so MyVow does not invent a separate extracted revision field.
+Review notices are matched only by a labeled Comm ID on an official communication. Other review notices with the same Comm ID are ignored. If the identifier is missing, unmatched, or matches more than one communication, the notice is retained and marked for review. Acceptance is recorded as a review outcome. It is not stored as confirmed delivery. A rejected communication is not treated as received by the co-parent. Forwarded wording is stored separately and never overwrites the parent-approved or submitted wording.
 
 ## Setup
 
 1. Connect the Gmail address registered with Civil Communicator.
 2. Select Civil Communicator as the communication platform.
 3. Save that same address as the registered communication email.
-4. Add only confirmed Civil Communicator sender addresses.
+4. Civil Communicator mail is recognized from `response@cc-messaging.com` and `no-reply@cc-messaging.com`. Additional confirmed senders may be added.
 5. Complete a successful synchronization.
 
 This setup does not change the Civil Communicator registration.

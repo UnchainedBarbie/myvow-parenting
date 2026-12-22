@@ -131,6 +131,19 @@ export async function POST(req: NextRequest) {
         : null;
 
     const validation: { current: "unreviewed" | "verified" | "unverified" } = { current: "unreviewed" };
+    let civilCommunicatorGuidance: string | null = null;
+    const caseId = ((row as { case_id?: string | null }).case_id ?? "").trim();
+    if (caseId) {
+      try {
+        const { civilCommunicatorDraftingGuidance } = await import("@/lib/civil-communicator/drafting");
+        civilCommunicatorGuidance = await civilCommunicatorDraftingGuidance(admin, {
+          userId: user.id,
+          caseId,
+        });
+      } catch {
+        civilCommunicatorGuidance = null;
+      }
+    }
     const draft = await redraftMessage({
       summary: item.summary ?? "",
       proposalType: proposal.type as "reply_coparent" | "ask_clarification",
@@ -141,6 +154,7 @@ export async function POST(req: NextRequest) {
       sources,
       objective: parseGroundedIn(proposal.grounded_in),
       validation,
+      civilCommunicatorGuidance,
     });
 
     if (!draft) {

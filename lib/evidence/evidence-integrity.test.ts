@@ -133,7 +133,8 @@ assert.equal(approvedSnapshotAvailable({ hasApprovedSnapshot: true }), true);
 assert.equal(
   classifyCivilCommunicatorNotice({
     fromEmail: "review@cc.example",
-    subject: "Message accepted",
+    subject: "REVIEWED - Conferral",
+    body: "Review Action Report\n\nReview Action:\nAccepted\n\nComm ID: 568786\nCategory: Legal\nSub-Category: Conferral\nFrom: Allison",
     confirmedSenders: ["review@cc.example"],
   }).status,
   "accepted"

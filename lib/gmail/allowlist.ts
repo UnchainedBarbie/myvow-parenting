@@ -1,5 +1,6 @@
 import type { getServiceRoleClient } from "@/lib/supabase/server";
 import { isMissingRelation } from "@/lib/record/record-categories";
+import { CIVIL_COMMUNICATOR_SERVICE_ADDRESSES } from "@/lib/civil-communicator/parse";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -14,18 +15,18 @@ export async function loadGmailAllowlist(
       .filter(Boolean)
   );
   const civil = await admin.from("civil_communicator_senders").select("email").eq("case_id", caseId);
-  const civilCommunicator: string[] = [];
+  const civilCommunicator = new Set<string>(CIVIL_COMMUNICATOR_SERVICE_ADDRESSES);
   if (!civil.error) {
     for (const row of (civil.data ?? []) as { email?: string }[]) {
       const email = (row.email ?? "").trim().toLowerCase();
       if (!email) continue;
-      civilCommunicator.push(email);
-      emails.add(email);
+      civilCommunicator.add(email);
     }
   } else if (!isMissingRelation(civil.error)) {
     throw new Error(civil.error.message);
   }
-  return { emails: [...emails], civilCommunicator };
+  for (const email of civilCommunicator) emails.add(email);
+  return { emails: [...emails], civilCommunicator: [...civilCommunicator] };
 }
 
 export function gmailAllowlistQuery(emails: string[]): string | null {

@@ -333,6 +333,20 @@ export async function processObservation(
     .filter(Boolean)
     .join("\n");
 
+  let civilCommunicatorGuidance: string | null = null;
+  if (context.viewer_id) {
+    try {
+      const { getServiceRoleClient } = await import("@/lib/supabase/server");
+      const { civilCommunicatorDraftingGuidance } = await import("@/lib/civil-communicator/drafting");
+      civilCommunicatorGuidance = await civilCommunicatorDraftingGuidance(getServiceRoleClient(), {
+        userId: context.viewer_id,
+        caseId: context.case_id,
+      });
+    } catch {
+      civilCommunicatorGuidance = null;
+    }
+  }
+
   let draftedPlan = await plan({
     item_type: intent.item_type,
     domain: intent.domain,
@@ -352,6 +366,7 @@ export async function processObservation(
     message_text: messageBodies,
     expense_allocation,
     outbound_sources: outboundSources,
+    civil_communicator_guidance: civilCommunicatorGuidance,
     detail_request: asked
       ? { question: asked.question, record_line: recordLine }
       : null,

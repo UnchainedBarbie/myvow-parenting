@@ -1,3 +1,9 @@
+import {
+  isCivilCommunicatorServiceAddress,
+  parseCivilCommunicatorNotice,
+  type CivilCommunicatorParsedNotice,
+} from "@/lib/civil-communicator/parse";
+
 export type CivilCommunicatorStatus =
   | "verification"
   | "submitted"
@@ -27,18 +33,15 @@ export type CivilCommunicatorClassification = {
   administrative: boolean;
   officialCommunication: boolean;
   commId: string | null;
+  parsed: CivilCommunicatorParsedNotice | null;
 };
 
 /**
- * Extract a Communication ID only when the text labels it.
- * The public documentation mentions Comm ID but does not publish the email format.
+ * Extract a Communication ID only from a labeled metadata field.
+ * Reviewer comments may mention other Comm IDs; those are ignored.
  */
 export function extractCivilCommunicatorCommId(text: string | null | undefined): string | null {
-  const source = text ?? "";
-  const match = source.match(
-    /(?:re:\s*)?(?:comm(?:unication)?\s*(?:id|#)|communication\s+id)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._-]{1,40})/i
-  );
-  return match?.[1]?.trim() || null;
+  return parseCivilCommunicatorNotice({ text }).commId;
 }
 
 function statusForKind(kind: CivilCommunicatorNoticeKind): CivilCommunicatorStatus {
@@ -50,14 +53,21 @@ function statusForKind(kind: CivilCommunicatorNoticeKind): CivilCommunicatorStat
   return "unknown";
 }
 
+function recognizedSender(from: string, confirmedSenders: string[]): boolean {
+  if (!from) return false;
+  if (isCivilCommunicatorServiceAddress(from)) return true;
+  return confirmedSenders.map((email) => email.trim().toLowerCase()).includes(from);
+}
+
 export function classifyCivilCommunicatorNotice(input: {
   fromEmail: string | null | undefined;
   subject: string | null | undefined;
   body?: string | null;
+  text?: string | null;
+  html?: string | null;
   confirmedSenders: string[];
 }): CivilCommunicatorClassification {
   const from = (input.fromEmail ?? "").trim().toLowerCase();
-  const confirmed = input.confirmedSenders.map((email) => email.trim().toLowerCase());
   const empty: CivilCommunicatorClassification = {
     matched: false,
     status: "unknown",
@@ -65,27 +75,25 @@ export function classifyCivilCommunicatorNotice(input: {
     administrative: false,
     officialCommunication: false,
     commId: null,
+    parsed: null,
   };
-  if (!from || !confirmed.includes(from)) return empty;
+  if (!recognizedSender(from, input.confirmedSenders)) return empty;
 
+  const parsed = parseCivilCommunicatorNotice({
+    subject: input.subject,
+    text: input.body ?? input.text,
+    html: input.html,
+  });
   const subject = (input.subject ?? "").toLowerCase();
-  const body = (input.body ?? "").toLowerCase();
-  const text = `${subject}\n${body}`;
-  const commId = extractCivilCommunicatorCommId(`${input.subject ?? ""}\n${input.body ?? ""}`);
+  const text = `${input.subject ?? ""}\n${input.body ?? ""}`.toLowerCase();
 
-  let kind: CivilCommunicatorNoticeKind = "unknown";
-  if (/confidential/.test(text)) kind = "confidential";
-  else if (/returned draft|returned as a draft/.test(text)) kind = "returned_draft";
-  else if (/verif/.test(subject)) kind = "account_verification";
-  else if (/reject/.test(subject)) kind = "rejected";
-  else if (/revis/.test(subject)) kind = "revised";
-  else if (/forward|delivered|delivery confirmation/.test(subject)) kind = "delivery_confirmation";
-  else if (/accept|approv/.test(subject)) kind = "accepted";
-  else if (/pending review|under review|awaiting review/.test(subject)) kind = "review_pending";
-  else if (/submit|submission confirmation/.test(subject)) kind = "submission_confirmation";
-  else if (/review action/.test(subject)) kind = "administrative";
-  else if (/new communication|new message/.test(subject) && (input.body ?? "").trim()) {
-    kind = "incoming_coparent";
+  let kind: CivilCommunicatorNoticeKind = parsed.kind;
+  if (kind === "unknown") {
+    if (/confidential/.test(text)) kind = "confidential";
+    else if (/returned draft|returned as a draft/.test(text)) kind = "returned_draft";
+    else if (/verif/.test(subject)) kind = "account_verification";
+    else if (/pending review|under review|awaiting review/.test(subject)) kind = "review_pending";
+    else if (/submit|submission confirmation/.test(subject)) kind = "submission_confirmation";
   }
 
   const officialCommunication = kind === "incoming_coparent";
@@ -95,7 +103,8 @@ export function classifyCivilCommunicatorNotice(input: {
     kind,
     administrative: !officialCommunication,
     officialCommunication,
-    commId,
+    commId: parsed.commId,
+    parsed,
   };
 }
 

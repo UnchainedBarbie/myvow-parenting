@@ -370,6 +370,7 @@ export async function loadCommunicationRecord(
           return start === end ? start : `${start} - ${end}`;
         })();
 
+  const reviewLinesByMessage = await loadCivilCommunicatorReviewLines(admin, caseId);
   const rows = shown
     .map((entry) =>
       toExportRow(entry, {
@@ -380,6 +381,7 @@ export async function loadCommunicationRecord(
         parents,
         timezone,
         attachments: richAttachments.get(entry.message.id) ?? [],
+        reviewLines: reviewLinesByMessage.get(entry.message.id) ?? [],
       })
     )
     .sort(compareCommunicationRows);
@@ -467,6 +469,7 @@ function toExportRow(
     parents: { userId: string; emails: string[] }[];
     timezone: string;
     attachments: StoredAttachment[];
+    reviewLines: string[];
   }
 ): CommunicationRow {
   const message = entry.message;
@@ -509,7 +512,7 @@ function toExportRow(
     transcriptOmitted: body.omitted,
     categories,
     attachments: context.attachments,
-    deliveryLines: deliveryEvidence(message, context.timezone),
+    deliveryLines: [...deliveryEvidence(message, context.timezone), ...context.reviewLines],
     recordedLabel: formatWhen(message.created_at, context.timezone),
   };
 }
@@ -529,6 +532,58 @@ async function loadAttachmentMessageIds(admin: Admin, messageIds: string[]): Pro
     }
   }
   return ids;
+}
+
+async function loadCivilCommunicatorReviewLines(
+  admin: Admin,
+  caseId: string
+): Promise<Map<string, string[]>> {
+  const lines = new Map<string, string[]>();
+  const detailed = await admin
+    .from("civil_communicator_reviews")
+    .select(
+      "matched_message_id, message_id, status, review_action, review_codes, forwarded_wording, forwarded, comm_id"
+    )
+    .eq("case_id", caseId);
+  const fallback = detailed.error
+    ? await admin
+        .from("civil_communicator_reviews")
+        .select("message_id, status, comm_id")
+        .eq("case_id", caseId)
+    : detailed;
+  const data = fallback.data;
+  const error = fallback.error;
+  if (error || !data) return lines;
+  for (const row of data as {
+    matched_message_id?: string | null;
+    message_id?: string | null;
+    status?: string | null;
+    review_action?: string | null;
+    review_codes?: string[] | null;
+    forwarded_wording?: string | null;
+    forwarded?: boolean | null;
+    comm_id?: string | null;
+  }[]) {
+    const messageId = (row.matched_message_id ?? "").trim();
+    if (!messageId) continue;
+    const current = lines.get(messageId) ?? [];
+    const action = (row.review_action ?? row.status ?? "").trim();
+    if (action) current.push(`Civil Communicator review action: ${action}`);
+    if ((row.review_codes ?? []).length > 0) {
+      current.push(`Civil Communicator review codes: ${(row.review_codes ?? []).join("; ")}`);
+    }
+    if (row.forwarded === false || (row.status ?? "").toLowerCase() === "rejected") {
+      current.push("Civil Communicator did not forward this communication. It was not received by the co-parent.");
+    } else if ((row.forwarded_wording ?? "").trim()) {
+      current.push(`Civil Communicator forwarded wording: ${row.forwarded_wording}`);
+    }
+    if ((row.status ?? "").toLowerCase() === "accepted") {
+      current.push("Acceptance is not confirmed delivery.");
+    }
+    if ((row.comm_id ?? "").trim()) current.push(`Civil Communicator Comm ID: ${row.comm_id}`);
+    lines.set(messageId, current);
+  }
+  return lines;
 }
 
 async function loadRichAttachments(

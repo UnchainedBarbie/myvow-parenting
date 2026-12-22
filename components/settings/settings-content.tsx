@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
+import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
 import { CoparentManagement } from "@/components/settings/coparent-management";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
@@ -531,7 +532,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
         open={openChannels}
         onToggle={() => setOpenChannels((o) => !o)}
         title="Communication Channels"
-        subtitle="Active method, connected email, Civil Communicator, and notices"
+        subtitle="How you communicate with your co-parent"
       >
         <CommunicationChannels />
       </CollapsibleCard>
@@ -764,6 +765,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
             </select>
           </div>
           <p className="text-xs text-foreground-secondary">Notification preferences are device-specific.</p>
+          <CommunicationNotificationPreferences />
 
           <div className="mt-4 border-t border-border pt-4 space-y-3">
             <div className="space-y-2">
@@ -1060,6 +1062,12 @@ export function SettingsContent({ profile }: SettingsContentProps) {
         title="Account"
       >
         <div className="space-y-4">
+          <div>
+            <p className="text-xs font-medium text-foreground-secondary mb-0.5">
+              Login email
+            </p>
+            <p className="text-sm text-foreground">{profile?.email ?? "Not recorded"}</p>
+          </div>
           <div>
             <p className="text-xs font-medium text-foreground-secondary mb-0.5">
               Timezone

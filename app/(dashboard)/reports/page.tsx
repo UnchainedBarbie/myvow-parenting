@@ -1,6 +1,7 @@
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { ReportLibrary } from "@/components/reports/report-library";
+import { ReportExclusionCorrection } from "@/components/reports/report-exclusion-correction";
 import { ExportList, type ExportRow } from "@/components/reports/export-list";
 
 export default async function ReportsPage() {
@@ -66,6 +67,7 @@ export default async function ReportsPage() {
         Filing records and private analysis for this case.
       </p>
       <div className="space-y-10">
+        <ReportExclusionCorrection />
         <ReportLibrary caseId={caseId} />
         <ExportList exports={exports} />
       </div>

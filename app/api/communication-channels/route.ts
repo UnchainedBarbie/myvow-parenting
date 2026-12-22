@@ -163,12 +163,22 @@ export async function PATCH(request: NextRequest) {
   if (
     body.communicationPlatform === "ordinary_email" ||
     body.communicationPlatform === "civil_communicator" ||
-    body.communicationPlatform === "direct_myvow"
+    body.communicationPlatform === "direct_myvow" ||
+    body.registeredCommunicationEmail !== undefined
   ) {
+    const current = await loadCommunicationPlatform(auth.admin, auth.userId, auth.caseId);
     const saved = await saveCommunicationPlatform(auth.admin, auth.userId, auth.caseId, {
-      platform: body.communicationPlatform,
-      registeredEmail: body.registeredCommunicationEmail,
-      civilReplyAddress: body.civilCommunicatorReplyAddress,
+      platform:
+        body.communicationPlatform === "ordinary_email" ||
+        body.communicationPlatform === "civil_communicator" ||
+        body.communicationPlatform === "direct_myvow"
+          ? body.communicationPlatform
+          : current.platform,
+      registeredEmail:
+        body.registeredCommunicationEmail !== undefined
+          ? body.registeredCommunicationEmail
+          : current.registeredEmail,
+      civilReplyAddress: body.civilCommunicatorReplyAddress ?? current.civilReplyAddress,
     });
     if ("migrationRequired" in saved) {
       return NextResponse.json(

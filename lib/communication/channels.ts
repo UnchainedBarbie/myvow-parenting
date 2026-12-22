@@ -84,7 +84,7 @@ export function plannedChannels(): { id: PlannedChannel; available: false; reaso
     {
       id: "myvow_provided_email",
       available: false,
-      reason: "MyVow-provided communication email is not available yet. The customer-facing domain is undecided.",
+      reason: "A MyVow email address for co-parent communication is coming soon.",
     },
   ];
 }

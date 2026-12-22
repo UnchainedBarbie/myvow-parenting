@@ -1,5 +1,6 @@
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { DocumentForwardingAddress } from "@/components/documents/document-forwarding-address";
 import { DocumentUploadForm } from "@/components/documents/document-upload-form";
 import { DocumentList, type DocumentRow } from "@/components/documents/document-list";
 import { documentAuthorizedForViewer } from "@/lib/documents-tab";
@@ -261,6 +262,7 @@ export default async function DocumentsPage() {
           Secure, time-stamped documentation. Court-export ready.
         </p>
       </div>
+      <DocumentForwardingAddress />
       <div className="space-y-2">
         <div className="grid gap-4 lg:grid-cols-[minmax(260px,28%)_minmax(0,1fr)] items-start">
           <DocumentUploadForm caseId={caseId} children={children ?? []} logEntries={logEntries} />

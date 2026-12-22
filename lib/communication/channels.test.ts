@@ -71,6 +71,6 @@ assert.equal(
   false
 );
 assert.equal(plannedChannels()[0]?.available, false);
-assert.match(plannedChannels()[0]?.reason ?? "", /not available yet/);
+assert.match(plannedChannels()[0]?.reason ?? "", /coming soon/);
 
 console.log("communication channel tests passed");

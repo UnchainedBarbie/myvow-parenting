@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { documentPreviewNote } from "@/lib/documents-files";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { replacedAccountDenied } from "@/lib/auth/case-parent";
 import { loadCapturedOriginal } from "@/lib/evidence/store";
 import { loadOwnerMailboxes } from "@/lib/messages/owner-mailboxes";
 import { senderIsAccountOwner } from "@/lib/sage/intake-facts";
@@ -38,6 +39,9 @@ export async function GET(
     }
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const full = await admin
       .from("messages")
       .select(

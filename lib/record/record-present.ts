@@ -7,6 +7,9 @@ export type MemberRow = {
   external_email: string | null;
   invited_email: string | null;
   invited_name: string | null;
+  historical_user_id?: string | null;
+  membership_status?: string | null;
+  civil_communicator_author_name?: string | null;
 };
 
 export type UserRow = {
@@ -98,10 +101,11 @@ export function parentIdentities(
 ): ParentIdentity[] {
   const identities = new Map<string, ParentIdentity>();
   for (const member of members) {
-    if (!member.user_id) continue;
-    const user = usersById.get(member.user_id);
-    identities.set(member.user_id, {
-      userId: member.user_id,
+    const identityId = member.user_id || member.historical_user_id;
+    if (!identityId) continue;
+    const user = usersById.get(identityId);
+    identities.set(identityId, {
+      userId: identityId,
       emails: uniqueEmails([member.external_email, member.invited_email, user?.email]),
     });
   }
@@ -265,17 +269,22 @@ export function senderIdentity(
 ): { name: string; email: string } {
   if (message.sender_id) {
     const user = usersById.get(message.sender_id);
-    const member = members.find((row) => row.user_id === message.sender_id);
+    const member = members.find(
+      (row) => row.user_id === message.sender_id || row.historical_user_id === message.sender_id
+    );
     return {
       name: storedName(member, user),
       email: user?.email?.trim() || storedEmail(member, undefined),
     };
   }
   const email = message.sender_external_email?.trim() || "";
-  const member = members.find((row) => {
+  const matches = members.filter((row) => {
     const stored = (row.external_email || row.invited_email || "").trim().toLowerCase();
     return email !== "" && stored === email.toLowerCase();
   });
+  const member =
+    matches.find((row) => (row.membership_status ?? "").trim().toLowerCase() === "replaced") ??
+    matches[0];
   return {
     name: storedName(member, undefined),
     email,

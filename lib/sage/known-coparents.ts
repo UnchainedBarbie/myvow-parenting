@@ -13,6 +13,7 @@ export type CaseParentRow = {
   child_id?: string | null;
   /** invited means saved but not joined. connected means they have a login on the case. */
   invitation_status?: string | null;
+  membership_status?: string | null;
 };
 
 export type UserNameRow = {
@@ -62,6 +63,7 @@ export function knownCoparentsFromRows(
   const recipients: KnownCoparent[] = [];
   for (const member of members) {
     if (clean(member.child_id)) continue;
+    if ((member.membership_status ?? "active") === "replaced") continue;
     const id = clean(member.user_id);
     if (id && id === userId) continue;
     const login = usersById.get(id);
@@ -83,16 +85,23 @@ export async function loadKnownCoparents(
   caseId: string,
   userId: string
 ): Promise<KnownCoparent[]> {
-  const { data, error } = await admin
+  const detailed = await admin
     .from("case_members")
-    .select("id, user_id, display_name, external_email, invited_email, invited_name, invitation_status")
+    .select("id, user_id, display_name, external_email, invited_email, invited_name, invitation_status, membership_status")
     .eq("case_id", caseId)
     .eq("role", "parent");
-  if (error || !data) {
-    console.error("[sage/known-coparents] case_members", error?.message ?? "no rows");
+  const fallback = detailed.error
+    ? await admin
+        .from("case_members")
+        .select("id, user_id, display_name, external_email, invited_email, invited_name, invitation_status")
+        .eq("case_id", caseId)
+        .eq("role", "parent")
+    : detailed;
+  if (fallback.error || !fallback.data) {
+    console.error("[sage/known-coparents] case_members", fallback.error?.message ?? "no rows");
     return [];
   }
-  const members = data as CaseParentRow[];
+  const members = fallback.data as CaseParentRow[];
 
   const ids = members.map((member) => clean(member.user_id)).filter((id) => id && id !== userId);
   const users: UserNameRow[] = [];

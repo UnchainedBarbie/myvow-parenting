@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { replacedAccountDenied } from "@/lib/auth/case-parent";
 
 type SessionRow = {
   id: string;
@@ -34,6 +35,9 @@ export async function GET(
     }
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
     const { data, error } = await admin
       .from("sage_sessions")
       .select(
@@ -92,6 +96,11 @@ export async function PATCH(
       return NextResponse.json({ message: "Session ID required" }, { status: 400 });
     }
 
+    const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const { flagged, archived, documented, title } = body as {
       flagged?: boolean;
@@ -125,7 +134,6 @@ export async function PATCH(
     }
     updates.updated_at = new Date().toISOString();
 
-    const admin = getServiceRoleClient();
     const { data, error } = await admin
       .from("sage_sessions")
       .update(updates)

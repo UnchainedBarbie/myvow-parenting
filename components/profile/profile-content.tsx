@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CustodyScheduleSetup } from "@/components/custody/CustodyScheduleSetup";
 import { SchoolCalendarSection } from "@/components/profile/school-calendar-section";
+import { CoparentManagement } from "@/components/settings/coparent-management";
 
 const COURT_ORDER_TYPES = [
   { value: "parenting_plan", label: "Parenting Plan" },
@@ -96,7 +97,7 @@ export type CoparentRow = {
   id: string | null;
   name: string;
   email: string | null;
-  status: "not_invited" | "invited" | "connected";
+  status: "not_invited" | "invited" | "connected" | "external";
   invitationSentAt?: string | null;
   invitationError?: string | null;
 };
@@ -1748,6 +1749,8 @@ export function ProfileContent({
             </div>
           )}
 
+          {caseId ? <CoparentManagement /> : null}
+
           <div className="flex flex-wrap items-center gap-2">
             {!showAddCoparentForm && !showAddChildForm && (
               <>
@@ -2125,8 +2128,10 @@ export function ProfileContent({
                           {coparent.status === "invited" && (
                             <span className="rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 px-2 py-0.5 font-medium">Pending</span>
                           )}
-                          {coparent.status === "connected" && (
-                            <span className="rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200 px-2 py-0.5 font-medium">Active</span>
+                          {(coparent.status === "connected" || coparent.status === "external") && (
+                            <span className="rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200 px-2 py-0.5 font-medium">
+                              {coparent.status === "external" ? "External" : "Active"}
+                            </span>
                           )}
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap text-stone-500">—</td>
@@ -2141,6 +2146,9 @@ export function ProfileContent({
                             >
                               {coparentResending ? "Sending…" : "Resend"}
                             </button>
+                          )}
+                          {coparent.status !== "not_invited" && (
+                            <span className="text-xs text-foreground-secondary">Manage in Family</span>
                           )}
                         </td>
                       </tr>

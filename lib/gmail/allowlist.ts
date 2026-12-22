@@ -14,6 +14,22 @@ export async function loadGmailAllowlist(
       .map((row) => (row.email ?? "").trim().toLowerCase())
       .filter(Boolean)
   );
+  const parentRows = await admin
+    .from("case_members")
+    .select("external_email, invited_email, membership_status, role")
+    .eq("case_id", caseId)
+    .eq("role", "parent");
+  for (const row of (parentRows.data ?? []) as {
+    external_email?: string | null;
+    invited_email?: string | null;
+    membership_status?: string | null;
+  }[]) {
+    if ((row.membership_status ?? "active") === "replaced") continue;
+    for (const value of [row.external_email, row.invited_email]) {
+      const email = (value ?? "").trim().toLowerCase();
+      if (email) emails.add(email);
+    }
+  }
   const civil = await admin.from("civil_communicator_senders").select("email").eq("case_id", caseId);
   const civilCommunicator = new Set<string>(CIVIL_COMMUNICATOR_SERVICE_ADDRESSES);
   if (!civil.error) {

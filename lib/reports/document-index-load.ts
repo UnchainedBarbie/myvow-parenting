@@ -92,7 +92,7 @@ export async function loadDocumentIndex(input: {
     admin
       .from("documents")
       .select(
-        "id, title, description, file_name, mime_type, category, created_at, visibility, document_number, uploaded_by, related_comm_id, storage_path"
+        "id, title, description, file_name, mime_type, category, created_at, visibility, document_number, uploaded_by, related_comm_id, storage_path, record_exclusion_reason"
       )
       .eq("case_id", caseId)
       .eq("status", "active")
@@ -100,10 +100,24 @@ export async function loadDocumentIndex(input: {
       .order("created_at", { ascending: false }),
   ]);
 
-  if (documentResult.error) throw new Error(documentResult.error.message);
+  const fallbackDocuments =
+    documentResult.error && /record_exclusion_reason/i.test(documentResult.error.message)
+      ? await admin
+          .from("documents")
+          .select(
+            "id, title, description, file_name, mime_type, category, created_at, visibility, document_number, uploaded_by, related_comm_id, storage_path"
+          )
+          .eq("case_id", caseId)
+          .eq("status", "active")
+          .is("deleted_at", null)
+          .order("created_at", { ascending: false })
+      : documentResult;
+  if (fallbackDocuments.error) throw new Error(fallbackDocuments.error.message);
 
   const role = (viewerMemberResult.data as { role?: string | null } | null)?.role ?? null;
-  const raw = (documentResult.data ?? []) as RawDocument[];
+  const raw = ((fallbackDocuments.data ?? []) as (RawDocument & { record_exclusion_reason?: string | null })[]).filter(
+    (doc) => !(doc.record_exclusion_reason ?? "").trim()
+  );
   const authorizedActive = raw.filter((doc) =>
     documentAuthorizedForViewer({ visibility: doc.visibility, uploadedBy: doc.uploaded_by }, { userId, role })
   );

@@ -20,6 +20,7 @@ export type ParentSlot = {
   id: string;
   userId: string | null;
   role: string | null;
+  membershipStatus?: string | null;
 };
 
 export type InviteRow = {
@@ -36,7 +37,7 @@ export type CoparentPresentation = {
   id: string | null;
   name: string;
   email: string | null;
-  status: "not_invited" | "invited" | "connected";
+  status: "not_invited" | "invited" | "connected" | "external";
   invitationSentAt: string | null;
   invitationError: string | null;
 };
@@ -172,7 +173,9 @@ export function inviteSlotAction(
   members: ParentSlot[],
   currentUserId: string
 ): { action: "insert" } | { action: "update"; memberId: string } | { action: "reject"; error: string } {
-  const parents = members.filter((member) => member.role === "parent");
+  const parents = members.filter(
+    (member) => member.role === "parent" && (member.membershipStatus ?? "active") !== "replaced"
+  );
   const activeOther = parents.find((member) => member.userId && member.userId !== currentUserId);
   if (activeOther) {
     return { action: "reject", error: "A co-parent is already active on this case." };
@@ -292,11 +295,16 @@ export function presentCoparent(input: {
     status: string | null;
     sentAt: string | null;
     lastError: string | null;
+    membershipStatus?: string | null;
+    participationKind?: string | null;
   }>;
   users: Array<{ id: string; fullName: string | null; email: string | null }>;
   addresses: Array<{ caseMemberId: string; email: string; isReply: boolean }>;
 }): CoparentPresentation {
-  const others = input.members.filter((member) => member.userId !== input.currentUserId);
+  const others = input.members.filter(
+    (member) =>
+      member.userId !== input.currentUserId && (member.membershipStatus ?? "active") !== "replaced"
+  );
   const active = others.find((member) => member.userId);
   const pending = others.find((member) => !member.userId);
   const member = active ?? pending;
@@ -323,7 +331,11 @@ export function presentCoparent(input: {
     id: member.id,
     name,
     email,
-    status: member.userId ? "connected" : "invited",
+    status: member.userId
+      ? "connected"
+      : member.participationKind === "external" || member.status === "not_invited"
+        ? "external"
+        : "invited",
     invitationSentAt: member.userId ? null : member.sentAt,
     invitationError: member.userId ? null : member.lastError,
   };

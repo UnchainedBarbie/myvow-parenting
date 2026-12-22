@@ -27,21 +27,37 @@ export function civilCommunicatorMatchDecision(
 
 export function civilCommunicatorAuthorIds(
   authorName: string | null | undefined,
-  members: { user_id?: string | null; display_name?: string | null; invited_name?: string | null }[]
+  members: {
+    id?: string | null;
+    user_id?: string | null;
+    display_name?: string | null;
+    invited_name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    civil_communicator_author_name?: string | null;
+    membership_status?: string | null;
+  }[]
 ): string[] {
   const author = (authorName ?? "").trim().toLowerCase();
   if (!author) return [];
   return [
     ...new Set(
       members
+        .filter((row) => (row.membership_status ?? "active") !== "replaced")
         .filter((row) => {
-          const names = [row.display_name, row.invited_name]
+          const names = [
+            row.civil_communicator_author_name,
+            row.display_name,
+            row.invited_name,
+            [row.first_name, row.last_name].filter(Boolean).join(" "),
+            row.first_name,
+          ]
             .map((value) => (value ?? "").trim().toLowerCase())
             .filter(Boolean);
           return names.some((name) => name === author || name.split(/\s+/)[0] === author);
         })
-        .map((row) => (row.user_id ?? "").trim())
-        .filter(Boolean)
+        .map((row) => (row.user_id ?? "").trim() || `member:${row.id ?? ""}`)
+        .filter((value) => value && value !== "member:")
     ),
   ];
 }
@@ -95,19 +111,34 @@ export async function resolveCivilCommunicatorAuthor(
   input: { caseId: string; authorName: string | null }
 ): Promise<{ userId: string | null; ambiguous: boolean }> {
   if (!(input.authorName ?? "").trim()) return { userId: null, ambiguous: true };
-  const { data: members } = await admin
+  const detailed = await admin
     .from("case_members")
-    .select("user_id, display_name, invited_name")
+    .select("id, user_id, display_name, invited_name, first_name, last_name, civil_communicator_author_name, membership_status")
     .eq("case_id", input.caseId)
     .eq("role", "parent");
-  const userIds = civilCommunicatorAuthorIds(
+  const members = detailed.error
+    ? await admin
+        .from("case_members")
+        .select("id, user_id, display_name, invited_name")
+        .eq("case_id", input.caseId)
+        .eq("role", "parent")
+    : detailed;
+  const matches = civilCommunicatorAuthorIds(
     input.authorName,
-    (members ?? []) as {
+    (members.data ?? []) as {
+      id?: string | null;
       user_id?: string | null;
       display_name?: string | null;
       invited_name?: string | null;
+      first_name?: string | null;
+      last_name?: string | null;
+      civil_communicator_author_name?: string | null;
+      membership_status?: string | null;
     }[]
   );
-  if (userIds.length === 1) return { userId: userIds[0] ?? null, ambiguous: false };
+  if (matches.length === 1 && !matches[0]?.startsWith("member:")) {
+    return { userId: matches[0] ?? null, ambiguous: false };
+  }
+  if (matches.length === 1) return { userId: null, ambiguous: false };
   return { userId: null, ambiguous: true };
 }

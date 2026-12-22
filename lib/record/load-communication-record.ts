@@ -46,6 +46,7 @@ import {
   type CommunicationThread,
 } from "@/lib/reports/communication-record";
 import { getServiceRoleClient } from "@/lib/supabase/server";
+import { isCivilCommunicatorServiceAddress } from "@/lib/civil-communicator/parse";
 import type { SupportingFile } from "@/lib/reports/embed-attachments";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
@@ -98,7 +99,7 @@ export async function loadCommunicationRecord(
     admin.from("cases").select("id, family_code").eq("id", caseId).maybeSingle(),
     admin
       .from("case_members")
-      .select("id, user_id, display_name, external_email, invited_email, invited_name")
+      .select("id, user_id, display_name, external_email, invited_email, invited_name, historical_user_id, membership_status, civil_communicator_author_name")
       .eq("case_id", caseId)
       .eq("role", "parent"),
     admin.from("users").select("id, full_name, email, timezone").eq("id", userId).maybeSingle(),
@@ -112,19 +113,30 @@ export async function loadCommunicationRecord(
       .order("id", { ascending: true }),
   ]);
 
-  if (messageResult.error || memberResult.error) {
+  const fallbackMembers = memberResult.error
+    ? await admin
+        .from("case_members")
+        .select("id, user_id, display_name, external_email, invited_email, invited_name")
+        .eq("case_id", caseId)
+        .eq("role", "parent")
+    : memberResult;
+  const membersData = fallbackMembers.data;
+  const membersError = fallbackMembers.error;
+  if (messageResult.error || membersError) {
     console.error("[record] load failed", {
       messages: messageResult.error,
-      members: memberResult.error,
+      members: membersError,
     });
     return { ok: false, reason: "unavailable" };
   }
   if (caseResult.error) console.error("[record] case", caseResult.error);
 
-  const members = (memberResult.data ?? []) as MemberRow[];
+  const members = (membersData ?? []) as MemberRow[];
   const userIds = [
     ...new Set(
-      members.map((row) => row.user_id).filter((id): id is string => typeof id === "string" && id.length > 0)
+      members
+        .flatMap((row) => [row.user_id, row.historical_user_id])
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
     ),
   ];
   const allMessages = (messageResult.data ?? []) as MessageRow[];
@@ -211,7 +223,7 @@ export async function loadCommunicationRecord(
       resolveParentSender(
         { senderId: entry.message.sender_id, senderExternalEmail: entry.message.sender_external_email },
         parentIds
-      ) !== null;
+      ) !== null || isCivilCommunicatorServiceAddress(entry.message.sender_external_email);
     const emailId = entry.message.email_message_id?.trim() ?? "";
     const decision = classifyCommunication({
       status: entry.message.current_status,

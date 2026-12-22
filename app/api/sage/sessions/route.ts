@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { ensureConversationSession } from "@/lib/sage/process-inbox-item";
+import { replacedAccountDenied } from "@/lib/auth/case-parent";
 
 const SESSION_COLUMNS =
   "id, user_id, title, category, created_at, updated_at, flagged, archived, documented, documented_at, session_type, conversation_id";
@@ -36,6 +37,9 @@ export async function GET(request: NextRequest) {
     const filter = (searchParams.get("filter") ?? "all") as Filter;
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
     let q = admin
       .from("sage_sessions")
       .select(SESSION_COLUMNS)
@@ -117,6 +121,9 @@ export async function POST(request: NextRequest) {
     const defaultTitle = `Sage Session — ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
     const requestedConversationId =
       typeof body.conversation_id === "string" ? body.conversation_id.trim() : "";
 

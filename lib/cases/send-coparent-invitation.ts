@@ -211,17 +211,26 @@ export async function saveAndInviteCoparent(
     return { ok: false, status: 400, error: "Use a different email from the one on your account." };
   }
 
-  const { data: memberRows, error: memberError } = await admin
+  const detailedMembers = await admin
     .from("case_members")
-    .select("id, user_id, role")
+    .select("id, user_id, role, membership_status")
     .eq("case_id", input.caseId);
-  if (memberError) return { ok: false, status: 500, error: "The case members could not be loaded." };
-  const slots = (memberRows ?? []) as { id: string; user_id: string | null; role: string | null }[];
+  const memberResult = detailedMembers.error
+    ? await admin.from("case_members").select("id, user_id, role").eq("case_id", input.caseId)
+    : detailedMembers;
+  if (memberResult.error) return { ok: false, status: 500, error: "The case members could not be loaded." };
+  const slots = (memberResult.data ?? []) as {
+    id: string;
+    user_id: string | null;
+    role: string | null;
+    membership_status?: string | null;
+  }[];
   const slot = inviteSlotAction(
     slots.map((row) => ({
       id: row.id,
       userId: row.user_id,
       role: row.role,
+      membershipStatus: row.membership_status,
     })),
     input.userId
   );

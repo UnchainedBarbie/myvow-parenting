@@ -39,6 +39,7 @@ import { alignSessionCalendars, applyTurnToTasks, clearStoredMessageObjective, m
 import { blocksRecencyFold } from "@/lib/sage/turn-arbitration";
 import { closeAnsweredQuestions, turnRepeatsOpenQuestions } from "@/lib/sage/clarification-lifecycle";
 import { AMBIGUOUS_CASE_MESSAGE, resolveActiveCase } from "@/lib/cases/resolve-active-case";
+import { replacedAccountDenied } from "@/lib/auth/case-parent";
 import { reviseProposal, withProposalIds } from "@/lib/sage/proposal-lifecycle";
 import { prepareOutgoingProposals } from "@/lib/messages/reply-recipient";
 import {
@@ -472,6 +473,9 @@ export async function GET(request: NextRequest) {
     const sessionId = searchParams.get("session_id") ?? undefined;
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
     const loadJournal = async (columns: string) => {
       let q = admin
         .from("sage_journal_messages")
@@ -707,6 +711,9 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = getServiceRoleClient();
+    if (await replacedAccountDenied(admin, user.id)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
     const now = new Date().toISOString();
     const sessionId =
       typeof bodySessionId === "string" && bodySessionId.length > 0

@@ -45,7 +45,7 @@ export default async function ProfilePage() {
     id: string | null;
     name: string;
     email: string | null;
-    status: "not_invited" | "invited" | "connected";
+    status: "not_invited" | "invited" | "connected" | "external";
     invitationSentAt: string | null;
     invitationError: string | null;
   } | null = null;
@@ -53,15 +53,14 @@ export default async function ProfilePage() {
   if (caseId) {
     const withDelivery = await admin
       .from("case_members")
-      .select("id, user_id, display_name, external_email, invitation_status, invitation_sent_at, invitation_last_error")
+      .select("id, user_id, display_name, external_email, invitation_status, invitation_sent_at, invitation_last_error, membership_status, participation_kind")
       .eq("case_id", caseId);
-    const membersResult =
-      withDelivery.error && /invitation_/i.test(withDelivery.error.message)
-        ? await admin
-            .from("case_members")
-            .select("id, user_id, display_name, external_email, invitation_status")
-            .eq("case_id", caseId)
-        : withDelivery;
+    const membersResult = withDelivery.error
+      ? await admin
+          .from("case_members")
+          .select("id, user_id, display_name, external_email, invitation_status, invitation_sent_at, invitation_last_error")
+          .eq("case_id", caseId)
+      : withDelivery;
     const members = (membersResult.data ?? []) as {
       id: string;
       user_id: string | null;
@@ -70,6 +69,8 @@ export default async function ProfilePage() {
       invitation_status: string | null;
       invitation_sent_at?: string | null;
       invitation_last_error?: string | null;
+      membership_status?: string | null;
+      participation_kind?: string | null;
     }[];
     const otherIds = members.map((member) => member.user_id).filter((id): id is string => Boolean(id) && id !== user.id);
     const userRows = otherIds.length
@@ -89,6 +90,8 @@ export default async function ProfilePage() {
         status: member.invitation_status,
         sentAt: member.invitation_sent_at ?? null,
         lastError: member.invitation_last_error ?? null,
+        membershipStatus: member.membership_status ?? null,
+        participationKind: member.participation_kind ?? null,
       })),
       users: ((userRows.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map((row) => ({
         id: row.id,

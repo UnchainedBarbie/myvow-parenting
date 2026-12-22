@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
+import { CoparentManagement } from "@/components/settings/coparent-management";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
 type AiModerationLevel = "off" | "standard" | "high";
@@ -79,6 +80,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   const router = useRouter();
   const [openCommunication, setOpenCommunication] = useState(false);
   const [openChannels, setOpenChannels] = useState(false);
+  const [openFamily, setOpenFamily] = useState(false);
   const [openNotifications, setOpenNotifications] = useState(false);
   const [openSubscription, setOpenSubscription] = useState(false);
   const [openSage, setOpenSage] = useState(false);
@@ -514,6 +516,15 @@ export function SettingsContent({ profile }: SettingsContentProps) {
             )}
           </div>
         </div>
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        open={openFamily}
+        onToggle={() => setOpenFamily((o) => !o)}
+        title="Family"
+        subtitle="Co-parent identity, participation, and replacement"
+      >
+        <CoparentManagement />
       </CollapsibleCard>
 
       <CollapsibleCard

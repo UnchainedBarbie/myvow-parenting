@@ -1,6 +1,7 @@
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { MessagesSplitView } from "@/components/messages/messages-split-view";
+import { currentCoparentDisplayName } from "@/lib/cases/coparent-identity";
 
 export default async function MessagesPage() {
   const supabase = await createClient();
@@ -48,20 +49,30 @@ export default async function MessagesPage() {
 
   let coparentName: string | null = null;
   if (caseId) {
-    const { data: membersResult } = await admin
+    const detailedMembers = await admin
       .from("case_members")
-      .select("id, user_id, display_name, external_email")
+      .select("id, user_id, display_name, external_email, membership_status")
       .eq("case_id", caseId);
+    const fallbackMembers = detailedMembers.error
+      ? (
+          await admin
+            .from("case_members")
+            .select("id, user_id, display_name, external_email")
+            .eq("case_id", caseId)
+        ).data
+      : detailedMembers.data;
     const members =
-      (membersResult ?? []) as {
+      (fallbackMembers ?? []) as {
         id: string;
         user_id: string | null;
         display_name: string | null;
         external_email: string | null;
+        membership_status?: string | null;
       }[];
-    const otherMembers = members.filter((m) => m.user_id !== user.id);
+    const otherMembers = members.filter(
+      (m) => m.user_id !== user.id && (m.membership_status ?? "active") !== "replaced"
+    );
     const connectedRow = otherMembers.find((m) => m.user_id != null);
-    const invitedRow = otherMembers.find((m) => m.user_id == null);
     if (connectedRow?.user_id) {
       const { data: userRow } = await admin
         .from("users")
@@ -72,9 +83,8 @@ export default async function MessagesPage() {
         (userRow as { full_name?: string | null } | null)?.full_name ??
         connectedRow.display_name ??
         "Co-parent";
-    } else if (invitedRow) {
-      coparentName =
-        invitedRow.display_name ?? invitedRow.external_email ?? "Co-parent";
+    } else {
+      coparentName = currentCoparentDisplayName(members, user.id) ?? (otherMembers.length ? "Co-parent" : null);
     }
   }
 

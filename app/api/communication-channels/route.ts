@@ -27,18 +27,28 @@ async function coparentCommunicationEmails(
   caseId: string,
   viewerId: string
 ): Promise<string[]> {
-  const { data: members } = await admin
+  const detailed = await admin
     .from("case_members")
-    .select("id, user_id, display_name, external_email, invited_email")
+    .select("id, user_id, display_name, external_email, invited_email, membership_status")
     .eq("case_id", caseId)
     .eq("role", "parent");
+  const members = detailed.error
+    ? (
+        await admin
+          .from("case_members")
+          .select("id, user_id, display_name, external_email, invited_email")
+          .eq("case_id", caseId)
+          .eq("role", "parent")
+      ).data
+    : detailed.data;
   const others = ((members ?? []) as {
     id?: string | null;
     user_id?: string | null;
     external_email?: string | null;
     invited_email?: string | null;
     display_name?: string | null;
-  }[]).filter((row) => (row.user_id ?? "") !== viewerId);
+    membership_status?: string | null;
+  }[]).filter((row) => (row.user_id ?? "") !== viewerId && (row.membership_status ?? "active") !== "replaced");
   const memberIds = others.map((row) => (row.id ?? "").trim()).filter(Boolean);
   const registered = memberIds.length
     ? (
@@ -68,13 +78,22 @@ async function coparentDisplayName(
   caseId: string,
   viewerId: string
 ): Promise<string | null> {
-  const { data: members } = await admin
+  const detailed = await admin
     .from("case_members")
-    .select("user_id, display_name")
+    .select("user_id, display_name, membership_status")
     .eq("case_id", caseId)
     .eq("role", "parent");
-  const other = ((members ?? []) as { user_id?: string | null; display_name?: string | null }[]).find(
-    (row) => (row.user_id ?? "") !== viewerId
+  const members = detailed.error
+    ? (
+        await admin
+          .from("case_members")
+          .select("user_id, display_name")
+          .eq("case_id", caseId)
+          .eq("role", "parent")
+      ).data
+    : detailed.data;
+  const other = ((members ?? []) as { user_id?: string | null; display_name?: string | null; membership_status?: string | null }[]).find(
+    (row) => (row.user_id ?? "") !== viewerId && (row.membership_status ?? "active") !== "replaced"
   );
   return (other?.display_name ?? "").trim() || null;
 }

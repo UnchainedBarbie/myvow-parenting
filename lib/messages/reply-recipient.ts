@@ -10,8 +10,13 @@ import {
   civilCommunicatorOutboundDecision,
   observedCivilSubcategory,
 } from "@/lib/civil-communicator/outbound";
-import { CIVIL_COMMUNICATOR_PLATFORM_URL } from "@/lib/civil-communicator/official";
+import { CIVIL_COMMUNICATOR_PLATFORM_URL, CIVIL_COMMUNICATOR_REPLY_EMAIL } from "@/lib/civil-communicator/official";
 import { CIVIL_COMMUNICATOR_OBSERVED_CATEGORIES } from "@/lib/civil-communicator/parse";
+import {
+  activeCoparentMember,
+  loadCaseParentMembers,
+  presentCoparentIdentity,
+} from "@/lib/cases/coparent-identity";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -59,6 +64,15 @@ export async function resolveReplyRecipient(
     proposalEmail?: string | null;
   }
 ): Promise<{ email: string; name: string } | { error: string }> {
+  const platform = await loadCommunicationPlatform(admin, input.senderId, input.caseId);
+  if (platform.platform === "civil_communicator") {
+    const members = await loadCaseParentMembers(admin, input.caseId);
+    const coparent = presentCoparentIdentity(activeCoparentMember(members, input.senderId));
+    return {
+      email: (platform.civilReplyAddress ?? "").trim() || CIVIL_COMMUNICATOR_REPLY_EMAIL,
+      name: coparent?.displayName || "Your co-parent",
+    };
+  }
   const directory = await parentDirectory(admin, input.caseId, input.senderId);
   let conversationEmail = (input.proposalEmail ?? "").trim() || null;
   const conversationId = (input.conversationId ?? "").trim();

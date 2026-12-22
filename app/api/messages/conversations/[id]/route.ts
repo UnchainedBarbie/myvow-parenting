@@ -8,6 +8,7 @@ import {
 import { isConversationTopic } from "@/lib/messages/conversation-topics";
 import { isMissingRelation } from "@/lib/record/record-categories";
 import { conversationDeleteDecision } from "@/lib/evidence/conversation-delete";
+import { hiddenFromOfficialMessages } from "@/lib/cases/coparent-identity";
 
 export async function GET(
   _request: NextRequest,
@@ -68,7 +69,7 @@ export async function GET(
     }
 
     const baseMessages = (rawMessages ?? []).flatMap((m) => {
-      if (String((m as { record_exclusion_reason?: string | null }).record_exclusion_reason ?? "").trim()) {
+      if (hiddenFromOfficialMessages((m as { record_exclusion_reason?: string | null }).record_exclusion_reason)) {
         return [];
       }
       const view = presentMessageForViewer(

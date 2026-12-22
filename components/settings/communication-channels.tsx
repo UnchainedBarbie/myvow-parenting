@@ -5,6 +5,7 @@ import { CheckCircle2, Copy, Mail, MessageSquare, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+import { CoparentManagement } from "@/components/settings/coparent-management";
 
 type NotificationPreferences = {
   incomingCommunications: boolean;
@@ -351,11 +352,11 @@ export function CommunicationChannels() {
         </Card>
 
         <Card title="Co-parent Communication" icon={<Shield className="h-4 w-4" />}>
-          <p className="text-sm text-foreground">
-            Co-parent: {channel?.coparentName || "Name not recorded"}
+          <CoparentManagement compact />
+          <p className="text-xs text-foreground-secondary">
             {(channel?.coparentEmails ?? []).length > 0
-              ? ` · ${(channel?.coparentEmails ?? []).join(", ")}`
-              : " · No co-parent communication address is on file."}
+              ? `Communication addresses on file: ${(channel?.coparentEmails ?? []).join(", ")}`
+              : "A personal co-parent email is not required when Civil Communicator is the exclusive platform."}
           </p>
           <p className="text-xs text-foreground-secondary">
             Direct MyVow messaging remains available in the app. It is separate from the external communication platform.

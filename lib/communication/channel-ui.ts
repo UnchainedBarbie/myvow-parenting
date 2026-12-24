@@ -87,6 +87,16 @@ export function civilCommunicatorStatusSummary(input: {
   return `${readiness.configuration} · ${readiness.connection} · ${checking}`;
 }
 
+export function gmailConnectionLabel(status: string | null | undefined): string {
+  if (status === "connected") return "Connected";
+  if (status === "expired") return "Reconnect needed";
+  return "Not connected";
+}
+
+export function automaticCheckingLabel(gmailConnected: boolean): string {
+  return gmailConnected ? "On" : "Off";
+}
+
 export function isStandardCivilCommunicatorSender(email: string | null | undefined): boolean {
   const value = (email ?? "").trim().toLowerCase();
   return (CIVIL_COMMUNICATOR_SERVICE_ADDRESSES as readonly string[]).includes(value);

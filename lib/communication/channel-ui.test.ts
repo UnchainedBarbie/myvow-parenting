@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   activationRequiresConfirmation,
+  automaticCheckingLabel,
   civilCommunicatorReadiness,
   civilCommunicatorStatusSummary,
   formatLocalSyncTime,
+  gmailConnectionLabel,
   invitationLabel,
   participationLabel,
   platformAfterTabBrowse,
@@ -50,6 +52,11 @@ assert.equal(participationLabel("external", false), "Does not use MyVow");
 assert.equal(invitationLabel("external"), "No MyVow invitation");
 assert.equal(visibleFieldValue(""), "Not set");
 assert.equal(visibleFieldValue("Kevin"), "Kevin");
+assert.equal(gmailConnectionLabel("connected"), "Connected");
+assert.equal(gmailConnectionLabel("expired"), "Reconnect needed");
+assert.equal(gmailConnectionLabel(null), "Not connected");
+assert.equal(automaticCheckingLabel(true), "On");
+assert.equal(automaticCheckingLabel(false), "Off");
 assert.match(
   civilCommunicatorStatusSummary({
     setupComplete: true,
@@ -79,17 +86,26 @@ assert.match(channelsUi, /MyVow/);
 assert.match(channelsUi, /Civil Communicator/);
 assert.match(channelsUi, /Activate Channel/);
 assert.match(channelsUi, /activationRequiresConfirmation|Confirm/);
-assert.match(channelsUi, /Confirmed sender addresses/);
-assert.match(channelsUi, /Add sender/);
-assert.match(channelsUi, /Check mail now/);
-assert.match(channelsUi, /max-w-xl/);
-assert.match(channelsUi, /text-base font-medium text-\[#3D3D3D\]/);
+assert.match(channelsUi, /Authorized senders/);
+assert.match(channelsUi, /Add Sender/);
+assert.match(channelsUi, /Check Mail Now/);
+assert.match(channelsUi, /max-w-\[720px\]/);
+assert.match(channelsUi, /text-sm font-medium text-\[#2D3436\]/);
+assert.match(channelsUi, /text-\[15px\] leading-5 text-\[#2D3436\]/);
+assert.match(channelsUi, /Channel overview|ChannelOverview/);
+assert.match(channelsUi, /title="Connection"/);
+assert.match(channelsUi, /Automatic mail checking/);
+assert.match(channelsUi, /Last successful check/);
+assert.doesNotMatch(channelsUi, /This is your active channel/);
+assert.doesNotMatch(channelsUi, /civilCommunicatorStatusSummary/);
+assert.doesNotMatch(channelsUi, /text-xs text-\[#6B6B6B\]/);
 assert.doesNotMatch(channelsUi, /justify-between sm:gap-4/);
 const advancedIndex = channelsUi.indexOf("visibleTab === \"civil_communicator\"");
 const ccBlock = channelsUi.slice(advancedIndex);
-assert.ok(ccBlock.indexOf("Confirmed sender addresses") < ccBlock.indexOf("Advanced settings"));
-assert.ok(ccBlock.indexOf("Check mail now") < ccBlock.indexOf("Advanced settings"));
-assert.ok(ccBlock.indexOf("Outgoing routing address") > ccBlock.indexOf("Advanced settings"));
+assert.ok(ccBlock.indexOf("Authorized senders") < ccBlock.indexOf("Advanced Settings"));
+assert.ok(ccBlock.indexOf("Check Mail Now") < ccBlock.indexOf("Advanced Settings"));
+assert.ok(ccBlock.indexOf("Outgoing routing address") > ccBlock.indexOf("Advanced Settings"));
+assert.ok(ccBlock.indexOf("Manage Connection") < ccBlock.indexOf("Authorized senders"));
 assert.doesNotMatch(channelsUi, /CoparentManagement/);
 assert.doesNotMatch(channelsUi, /Login email/);
 assert.doesNotMatch(channelsUi, /Document forwarding/);

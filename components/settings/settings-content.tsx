@@ -56,7 +56,7 @@ function CollapsibleCard({
         <div className="min-w-0">
           <CardTitle className="font-heading text-lg text-foreground">{title}</CardTitle>
           {subtitle && (
-            <p className="text-xs text-foreground-secondary mt-0.5">{subtitle}</p>
+            <p className="text-[13px] leading-5 text-foreground-secondary mt-0.5">{subtitle}</p>
           )}
         </div>
         {headerAction && (
@@ -336,7 +336,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
       <CollapsibleCard
         open={openChannels}
         onToggle={() => setOpenChannels((o) => !o)}
-        title="Communication Channels"
+        title={<span className="text-[22px] font-semibold leading-tight">Communication Channels</span>}
         subtitle="How you communicate with your co-parent"
       >
         <CommunicationChannels />

@@ -3,10 +3,14 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  SETTINGS_SUPPORTING,
+  SettingsActionButton,
+  SettingsCheckbox,
+  SettingsField,
+  SettingsInput,
+  SettingsSubsection,
+} from "@/components/settings/settings-ui";
 
 type ChildRow = { id: string; first_name: string };
 
@@ -43,7 +47,6 @@ export function SchoolCalendarSection({
   children: ChildRow[];
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(true);
   const [calendars, setCalendars] = useState<SchoolCalendarRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [schoolName, setSchoolName] = useState("");
@@ -148,149 +151,118 @@ export function SchoolCalendarSection({
   if (!caseId) return null;
 
   return (
-    <div className="pt-4 mt-4 border-t border-border">
-      <button
-        type="button"
-        className="flex items-center gap-2 w-full text-left"
-        onClick={() => setOpen((o) => !o)}
-      >
-        {open ? <ChevronDown className="h-4 w-4 text-foreground-secondary shrink-0" /> : <ChevronRight className="h-4 w-4 text-foreground-secondary shrink-0" />}
-        <h3 className="text-sm font-semibold text-foreground">School Calendars</h3>
-      </button>
-      {open && (
-        <div className="mt-3 space-y-4">
-          {calendars.length === 0 && !importedCalendar && (
-            <p className="text-sm text-foreground-secondary">Add your school district calendar to automatically fill in holiday dates.</p>
-          )}
-
-          <div className="rounded-card border border-border bg-muted/20 p-3 space-y-3">
-            <Label className="text-xs font-medium text-foreground-secondary">Add School Calendar</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <Label htmlFor="school-name" className="text-xs">School name (optional)</Label>
-                <Input
-                  id="school-name"
-                  placeholder="e.g. Cherry Creek High School"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  className="mt-0.5"
-                />
-              </div>
-              <div>
-                <Label htmlFor="calendar-url" className="text-xs">Calendar URL *</Label>
-                <Input
-                  id="calendar-url"
-                  placeholder="Paste district calendar URL"
-                  value={calendarUrl}
-                  onChange={(e) => setCalendarUrl(e.target.value)}
-                  className="mt-0.5"
-                />
-              </div>
-            </div>
-            {importError && (
-              <p className="text-sm text-amber-700 bg-amber-100 dark:bg-amber-900/30 dark:text-amber-200 rounded-card px-2 py-1.5">{importError}</p>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-full h-9 text-sm bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-              disabled={importing || !calendarUrl.trim()}
-              onClick={handleImport}
-            >
-              {importing ? "Reading calendar... ✨" : "Import"}
-            </Button>
+    <SettingsSubsection
+      title="School calendars"
+      description="Add your school district calendar to automatically fill in holiday dates."
+    >
+      <div className="space-y-4">
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SettingsField label="School name (optional)">
+              <SettingsInput
+                id="school-name"
+                placeholder="e.g. Cherry Creek High School"
+                value={schoolName}
+                onChange={(e) => setSchoolName(e.target.value)}
+              />
+            </SettingsField>
+            <SettingsField label="Calendar URL">
+              <SettingsInput
+                id="calendar-url"
+                placeholder="Paste district calendar URL"
+                value={calendarUrl}
+                onChange={(e) => setCalendarUrl(e.target.value)}
+              />
+            </SettingsField>
           </div>
-
-          {importedCalendar && (
-            <Card className="border-border bg-[#7B9E87]/10 rounded-card">
-              <CardHeader className="pb-2">
-                <CardTitle className="font-heading text-sm font-semibold text-foreground">
-                  {importedCalendar.school_name ?? "School"} — {importedCalendar.school_year}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0 space-y-3">
-                <ul className="text-sm text-foreground-secondary space-y-1">
-                  {renderBreaks(importedCalendar).map(({ label, text }) => (
-                    <li key={label}>{label}: {text}</li>
-                  ))}
-                </ul>
-                {childrenProp.length > 0 && (
-                  <>
-                    <p className="text-xs font-medium text-foreground-secondary">Assign children to this school</p>
-                    <div className="flex flex-wrap gap-3">
-                      {childrenProp.map((c) => (
-                        <label key={c.id} className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={assignChecked[c.id] ?? false}
-                            onChange={(e) => setAssignChecked((p) => ({ ...p, [c.id]: e.target.checked }))}
-                            className="rounded border-border"
-                          />
-                          <span className="text-sm text-foreground">{c.first_name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-                  disabled={assignSaving}
-                  onClick={handleSaveAssignments}
-                >
-                  {assignSaving ? "Saving…" : "Save"}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {loading ? (
-            <p className="text-sm text-foreground-secondary">Loading calendars…</p>
-          ) : calendars.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-foreground-secondary">Existing calendars</p>
-              {calendars.map((cal) => {
-                const lines = renderBreaks(cal);
-                const isExpanded = expandedId === cal.id;
-                return (
-                  <div key={cal.id} className="rounded-card border border-border bg-background overflow-hidden">
-                    <div className="flex items-center justify-between gap-2 py-2 px-3">
-                      <button
-                        type="button"
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                        onClick={() => setExpandedId(isExpanded ? null : cal.id)}
-                      >
-                        {lines.length > 0 ? (isExpanded ? <ChevronDown className="h-4 w-4 shrink-0 text-foreground-secondary" /> : <ChevronRight className="h-4 w-4 shrink-0 text-foreground-secondary" />) : null}
-                        <span className="text-sm font-medium text-foreground truncate">{cal.school_name ?? "School"} — {cal.school_year}</span>
-                      </button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10 text-xs h-8"
-                        disabled={removingId === cal.id}
-                        onClick={() => handleRemove(cal)}
-                      >
-                        {removingId === cal.id ? "Removing…" : "Remove"}
-                      </Button>
-                    </div>
-                    {isExpanded && lines.length > 0 && (
-                      <div className="px-3 pb-2 pt-0 border-t border-border">
-                        <ul className="text-sm text-foreground-secondary space-y-1 mt-2">
-                          {lines.map(({ label, text }) => (
-                            <li key={label}>{label}: {text}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
+          {importError ? <p className="text-sm text-[#C3442D]">{importError}</p> : null}
+          <SettingsActionButton type="button" variant="primary" disabled={importing || !calendarUrl.trim()} onClick={() => void handleImport()}>
+            {importing ? "Reading calendar…" : "Import"}
+          </SettingsActionButton>
         </div>
-      )}
-    </div>
+
+        {importedCalendar ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-[#2D3436]">
+              {importedCalendar.school_name ?? "School"} — {importedCalendar.school_year}
+            </p>
+            <ul className={`${SETTINGS_SUPPORTING} space-y-1`}>
+              {renderBreaks(importedCalendar).map(({ label, text }) => (
+                <li key={label}>
+                  {label}: {text}
+                </li>
+              ))}
+            </ul>
+            {childrenProp.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-[#2D3436]">Assign children to this school</p>
+                {childrenProp.map((c) => (
+                  <SettingsCheckbox
+                    key={c.id}
+                    id={`assign-school-${c.id}`}
+                    checked={assignChecked[c.id] ?? false}
+                    onChange={(checked) => setAssignChecked((p) => ({ ...p, [c.id]: checked }))}
+                    label={c.first_name}
+                  />
+                ))}
+              </div>
+            ) : null}
+            <SettingsActionButton type="button" variant="primary" disabled={assignSaving} onClick={() => void handleSaveAssignments()}>
+              {assignSaving ? "Saving…" : "Save"}
+            </SettingsActionButton>
+          </div>
+        ) : null}
+
+        {loading ? <p className={SETTINGS_SUPPORTING}>Loading calendars…</p> : null}
+        {!loading && calendars.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-[#2D3436]">Existing calendars</p>
+            {calendars.map((cal) => {
+              const lines = renderBreaks(cal);
+              const isExpanded = expandedId === cal.id;
+              return (
+                <div key={cal.id} className="border-t border-[#E8E4DC] py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      onClick={() => setExpandedId(isExpanded ? null : cal.id)}
+                    >
+                      {lines.length > 0 ? (
+                        isExpanded ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-[#5C6568]" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-[#5C6568]" />
+                        )
+                      ) : null}
+                      <span className="truncate text-sm font-medium text-[#2D3436]">
+                        {cal.school_name ?? "School"} — {cal.school_year}
+                      </span>
+                    </button>
+                    <SettingsActionButton
+                      type="button"
+                      variant="danger"
+                      disabled={removingId === cal.id}
+                      onClick={() => void handleRemove(cal)}
+                    >
+                      {removingId === cal.id ? "Removing…" : "Remove"}
+                    </SettingsActionButton>
+                  </div>
+                  {isExpanded && lines.length > 0 ? (
+                    <ul className={`${SETTINGS_SUPPORTING} mt-2 space-y-1 pl-6`}>
+                      {lines.map(({ label, text }) => (
+                        <li key={label}>
+                          {label}: {text}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    </SettingsSubsection>
   );
 }

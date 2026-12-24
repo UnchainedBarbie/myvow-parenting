@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { showErrorToast } from "@/components/ui/toaster";
+import {
+  SETTINGS_SUPPORTING,
+  SettingsCheckbox,
+  SettingsRow,
+  SettingsSubsection,
+} from "@/components/settings/settings-ui";
 
 type NotificationPreferences = {
   incomingCommunications: boolean;
@@ -56,24 +62,20 @@ export function CommunicationNotificationPreferences() {
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
-      <p className="text-sm text-foreground">Notification email: {email ?? "Not recorded"}</p>
-      <div className="space-y-2">
+    <SettingsSubsection title="Email notices">
+      <div className="space-y-3">
+        <SettingsRow label="Notification email" value={email ?? "Not recorded"} />
         {PREF_LABELS.map((item) => (
-          <label key={item.key} className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={prefs?.[item.key] ?? item.key !== "outstandingSummaries"}
-              onChange={(event) => void savePreference(item.key, event.target.checked)}
-              className="rounded border-input"
-            />
-            {item.label}
-          </label>
+          <SettingsCheckbox
+            key={item.key}
+            id={`notification-${item.key}`}
+            checked={prefs?.[item.key] ?? item.key !== "outstandingSummaries"}
+            onChange={(checked) => void savePreference(item.key, checked)}
+            label={item.label}
+          />
         ))}
+        <p className={SETTINGS_SUPPORTING}>Email notices stay neutral and do not include message text.</p>
       </div>
-      <p className="text-xs text-foreground-secondary">
-        Email notices stay neutral and do not include message text.
-      </p>
-    </div>
+    </SettingsSubsection>
   );
 }

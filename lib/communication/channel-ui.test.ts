@@ -7,12 +7,14 @@ import {
   civilCommunicatorReadiness,
   civilCommunicatorStatusSummary,
   formatLocalSyncTime,
+  gmailAccountActionLabel,
   gmailConnectionLabel,
   invitationLabel,
   participationLabel,
   platformAfterTabBrowse,
   platformForTab,
   presentCivilCommunicatorSenders,
+  registeredEmailMismatch,
   sameEmail,
   tabForPlatform,
   visibleFieldValue,
@@ -55,8 +57,14 @@ assert.equal(visibleFieldValue("Kevin"), "Kevin");
 assert.equal(gmailConnectionLabel("connected"), "Connected");
 assert.equal(gmailConnectionLabel("expired"), "Reconnect needed");
 assert.equal(gmailConnectionLabel(null), "Not connected");
+assert.equal(gmailAccountActionLabel("connected"), "Change Account");
+assert.equal(gmailAccountActionLabel("expired"), "Reconnect Gmail");
+assert.equal(gmailAccountActionLabel("disconnected"), "Connect Gmail");
 assert.equal(automaticCheckingLabel(true), "On");
 assert.equal(automaticCheckingLabel(false), "Off");
+assert.equal(registeredEmailMismatch("parent@gmail.com", "parent@gmail.com"), false);
+assert.equal(registeredEmailMismatch("registered@example.com", "parent@gmail.com"), true);
+assert.equal(registeredEmailMismatch("", "parent@gmail.com"), false);
 assert.match(
   civilCommunicatorStatusSummary({
     setupComplete: true,
@@ -88,10 +96,10 @@ assert.match(channelsUi, /Activate Channel/);
 assert.match(channelsUi, /activationRequiresConfirmation|Confirm/);
 assert.match(channelsUi, /Authorized senders/);
 assert.match(channelsUi, /Add Sender/);
-assert.match(channelsUi, /Check Mail Now/);
-assert.match(channelsUi, /max-w-\[720px\]/);
-assert.match(channelsUi, /text-sm font-medium text-\[#2D3436\]/);
-assert.match(channelsUi, /text-\[15px\] leading-5 text-\[#2D3436\]/);
+assert.match(channelsUi, /Check Now/);
+assert.match(channelsUi, /SETTINGS_MAX_WIDTH|max-w-\[760px\]/);
+assert.match(channelsUi, /SettingsRow|text-sm font-medium text-\[#2D3436\]/);
+assert.match(channelsUi, /SettingsTabs/);
 assert.match(channelsUi, /Channel overview|ChannelOverview/);
 assert.match(channelsUi, /title="Connection"/);
 assert.match(channelsUi, /Automatic mail checking/);
@@ -102,10 +110,17 @@ assert.doesNotMatch(channelsUi, /text-xs text-\[#6B6B6B\]/);
 assert.doesNotMatch(channelsUi, /justify-between sm:gap-4/);
 const ccIndex = channelsUi.indexOf("visibleTab === \"civil_communicator\"");
 const ccBlock = channelsUi.slice(ccIndex);
-assert.ok(ccBlock.indexOf("Manage Connection") < ccBlock.indexOf("Authorized senders"));
-assert.ok(ccBlock.indexOf("Check Mail Now") < ccBlock.indexOf("Authorized senders"));
+assert.ok(ccBlock.indexOf("Registered email") < ccBlock.indexOf("Authorized senders"));
+assert.ok(ccBlock.indexOf("Check Now") < ccBlock.indexOf("Authorized senders"));
 assert.match(ccBlock, /channel\.lastError/);
-assert.doesNotMatch(channelsUi, /Advanced Settings/);
+assert.match(ccBlock, /must match the address configured in Civil Communicator/);
+assert.match(ccBlock, /will not send Civil Communicator messages/);
+assert.match(channelsUi, /gmailAccountActionLabel/);
+assert.match(channelsUi, /Disconnect Gmail/);
+assert.match(channelsUi, /confirmDisconnect/);
+assert.match(channelsUi, /Advanced Settings/);
+assert.doesNotMatch(channelsUi, /Manage Connection/);
+assert.doesNotMatch(channelsUi, /Check Mail Now/);
 assert.doesNotMatch(channelsUi, /Outgoing routing address/);
 assert.doesNotMatch(channelsUi, /No synchronization errors/);
 assert.doesNotMatch(channelsUi, /Mail checking continues on a schedule/);

@@ -28,6 +28,9 @@ const subscriptionUi = readFileSync(resolve("components/settings/subscription-se
 assert.match(subscriptionUi, /PLAN_CATALOG/);
 assert.match(subscriptionUi, /Manage Subscription/);
 assert.match(subscriptionUi, /Compare Plans|Upgrade Plan/);
+assert.match(subscriptionUi, /SettingsRow/);
+assert.match(subscriptionUi, /compareOpen/);
+assert.doesNotMatch(subscriptionUi, /No paid subscription/);
 assert.match(subscriptionUi, /\/api\/stripe\/create-checkout/);
 assert.match(subscriptionUi, /\/api\/stripe\/portal/);
 assert.doesNotMatch(subscriptionUi, /Plus — \$12\.99/);

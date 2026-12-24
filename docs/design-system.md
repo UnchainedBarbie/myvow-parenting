@@ -1,0 +1,107 @@
+# MyVow design system
+
+This document is the visual standard for MyVow Parenting. New Settings work, and future application screens, should reuse these tokens and components instead of introducing one-off sizes, colors, or layouts.
+
+Do not restyle unrelated pages unless a later task asks for that work. When a page is updated, bring it onto this standard.
+
+## Fonts and colors
+
+- Headings: Playfair Display (`font-heading`)
+- Body: DM Sans (`font-body`)
+- Text: `#2D3436`
+- Supporting text: `#5C6568`
+- Accent / actions: `#5B7A52` and `#7B9E87`
+- Borders and dividers: `#E8E4DC`
+- Page background: `#FAF8F5`
+- Ready status: background `#EEF2E9`, text `#5B7A52`
+- Warning status: background `#FDF2F2`, text `#A85C5C`
+- Neutral status: background `#F0EDE8`, text `#5C6568`
+- Error text: `#C3442D`
+
+Keep contrast readable. Do not use 11px or 12px text for field labels or descriptions.
+
+## Typography
+
+| Element | Size | Weight |
+| --- | --- | --- |
+| Page title | 24px | Semibold |
+| Section heading | 20px | Semibold |
+| Subsection heading | 16px | Semibold |
+| Field label | 14px | Medium |
+| Field value | 14px | Regular |
+| Supporting description | 13px | Regular |
+| Action button | 13–14px | Medium |
+
+Family member names use the 16px semibold subsection size so people remain easy to scan.
+
+## Spacing and layout
+
+- Settings content uses a maximum width of about 760px beside the desktop navigation.
+- Align every section to the same left edge.
+- Ordinary settings use aligned label/value rows: a 11.5rem label column on desktop, stacked on smaller screens.
+- Keep consistent gaps between rows, subsections, and major sections.
+- Separate major sections with a subtle `#E8E4DC` divider.
+- Avoid oversized cards, extra borders, and large empty regions.
+- Place Edit or Manage beside the setting it controls.
+
+Family member lists and plan comparisons may use specialized layouts, but they must keep this typography, spacing, and color system.
+
+## Buttons
+
+Shared Settings actions use:
+
+- Height 32px (`h-8`)
+- Horizontal padding 12px
+- Fully rounded corners
+- 14px medium text
+
+Variants:
+
+- Outline: white background, `#E8E4DC` border
+- Primary: `#7B9E87` background, white text
+- Danger: `#C97B7B` border, `#A85C5C` text
+
+## Settings rows
+
+Use a label/value row for ordinary settings:
+
+- Label on the left, 14px medium
+- Value on the right, 14px regular
+- Optional contextual action beside the value
+- Optional 13px supporting description under the value
+
+Communication Channels Connection is the reference implementation.
+
+## Reusable Settings components
+
+Defined in `components/settings/settings-ui.tsx`:
+
+- `SettingsNav` — vertical desktop tabs and a compact mobile section selector
+- `SettingsSubsection` — subsection heading and optional action
+- `SettingsRow` — aligned label/value row
+- `SettingsEditableRow` — label/value row with an Edit or Manage action
+- `SettingsStatus` — status indicator
+- `SettingsActionButton` — contextual action button
+- `SettingsTabs` — secondary Settings tabs, such as Communication Channels and Preferences
+- `FamilyMemberRow` — avatar, name, supporting description, and Manage
+- `SettingsField`, `SettingsInput`, `SettingsSelect`, `SettingsCheckbox` — form fields
+- `SettingsDivider` — section divider
+
+Settings sections should use these components wherever they apply.
+
+## Settings organization
+
+Settings uses vertical tabs on desktop and a compact selector on smaller screens. Only the selected section is shown. The selected tab is stored in the URL so refresh and direct links reopen the same section.
+
+Primary tabs appear in this order:
+
+1. Account
+2. Family
+3. Communication
+4. Sage
+5. Parenting Schedule
+6. Notifications
+7. Privacy & Security
+8. Subscription
+
+Communication uses secondary tabs for Channels and Preferences. Sage holds message moderation and Sage support settings. Parenting Schedule includes custody rotation, school calendars, holidays, and special days. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.

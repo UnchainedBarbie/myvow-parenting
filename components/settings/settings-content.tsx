@@ -1,17 +1,33 @@
 "use client";
 
-import { Suspense, useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { ChevronRight, ChevronDown, Feather, Moon, Lock } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { Suspense, useState, useEffect, useCallback, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Lock } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
-import { CoparentManagement } from "@/components/settings/coparent-management";
+import { FamilyManagement } from "@/components/family/family-management";
 import { SubscriptionSection } from "@/components/settings/subscription-section";
+import { CustodyScheduleSetup } from "@/components/custody/CustodyScheduleSetup";
+import { SchoolCalendarSection } from "@/components/profile/school-calendar-section";
+import { HolidayCustodySection } from "@/components/profile/holiday-custody-section";
+import {
+  SETTINGS_MAX_WIDTH,
+  SETTINGS_SUPPORTING,
+  SettingsActionButton,
+  SettingsCheckbox,
+  SettingsNav,
+  SettingsRow,
+  SettingsSelect,
+  SettingsSubsection,
+  SettingsTabs,
+} from "@/components/settings/settings-ui";
+import {
+  communicationSectionFromQuery,
+  settingsTabFromQuery,
+  type CommunicationSectionId,
+  type SettingsTabId,
+} from "@/lib/settings/navigation";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
 type AiModerationLevel = "off" | "standard" | "high";
@@ -27,72 +43,45 @@ type CaseSettings = {
   quiet_hours_enabled: boolean;
 };
 
-function CollapsibleCard({
-  open,
-  onToggle,
+type ChildOption = { id: string; first_name: string };
+
+export type SettingsContentProps = {
+  profile: { full_name?: string | null; email?: string | null; timezone?: string | null } | null;
+  userId?: string | null;
+};
+
+function SettingsTabPanel({
+  hidden,
   title,
-  subtitle,
-  headerAction,
-  children: content,
+  description,
+  children,
 }: {
-  open: boolean;
-  onToggle: () => void;
-  title: React.ReactNode;
-  subtitle?: string;
-  headerAction?: React.ReactNode;
-  children: React.ReactNode;
+  hidden: boolean;
+  title: string;
+  description?: string;
+  children: ReactNode;
 }) {
   return (
-    <Card className="shadow-card border-border rounded-card">
-      <CardHeader
-        className="pb-2 px-4 pt-4 flex flex-row items-center gap-2 cursor-pointer hover:bg-muted/30 transition-colors rounded-t-card"
-        onClick={onToggle}
-      >
-        {open ? (
-          <ChevronDown className="h-5 w-5 text-foreground-secondary shrink-0" />
-        ) : (
-          <ChevronRight className="h-5 w-5 text-foreground-secondary shrink-0" />
-        )}
-        <div className="min-w-0">
-          <CardTitle className="font-heading text-lg text-foreground">{title}</CardTitle>
-          {subtitle && (
-            <p className="text-[13px] leading-5 text-foreground-secondary mt-0.5">{subtitle}</p>
-          )}
-        </div>
-        {headerAction && (
-          <div className="ml-auto shrink-0" onClick={(e) => e.stopPropagation()}>
-            {headerAction}
-          </div>
-        )}
-      </CardHeader>
-      {open && (
-        <CardContent className="px-4 pb-4 pt-0 overflow-hidden transition-all">
-          {content}
-        </CardContent>
-      )}
-    </Card>
+    <div className={hidden ? "hidden" : "space-y-5"} hidden={hidden} aria-hidden={hidden}>
+      <div className="space-y-1">
+        <h2 className="font-heading text-[20px] font-semibold leading-7 text-[#2D3436]">{title}</h2>
+        {description ? <p className={SETTINGS_SUPPORTING}>{description}</p> : null}
+      </div>
+      {children}
+    </div>
   );
 }
 
-export type SettingsContentProps = {
-  profile: { full_name?: string | null; email?: string | null } | null;
-};
-
-export function SettingsContent({ profile }: SettingsContentProps) {
+export function SettingsContent({ profile, userId = null }: SettingsContentProps) {
   const router = useRouter();
-  const [openCommunication, setOpenCommunication] = useState(false);
-  const [openChannels, setOpenChannels] = useState(false);
-  const [openFamily, setOpenFamily] = useState(false);
-  const [openNotifications, setOpenNotifications] = useState(false);
-  const [openSubscription, setOpenSubscription] = useState(false);
-  const [openSage, setOpenSage] = useState(false);
-  const [openCoolOff, setOpenCoolOff] = useState(false);
-  const [openPrivacy, setOpenPrivacy] = useState(false);
-  const [openAccount, setOpenAccount] = useState(false);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const tab = settingsTabFromQuery(searchParams.get("tab"), searchParams.get("gmail"));
+  const communicationSection = communicationSectionFromQuery(searchParams.get("section"));
 
   const [caseSettings, setCaseSettings] = useState<CaseSettings | null>(null);
-  const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [children, setChildren] = useState<ChildOption[]>([]);
 
   const [appMode, setAppMode] = useState<AppMode>("partner");
   const [aiLevel, setAiLevel] = useState<AiModerationLevel>("standard");
@@ -101,9 +90,8 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   const [messagingWindowEnd, setMessagingWindowEnd] = useState("");
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
   const [timezone, setTimezone] = useState<string>(
-    typeof Intl !== "undefined"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : "America/Denver"
+    profile?.timezone?.trim() ||
+      (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "America/Denver")
   );
 
   const [pushNotifications, setPushNotifications] = useState(false);
@@ -124,6 +112,29 @@ export function SettingsContent({ profile }: SettingsContentProps) {
   const [startingCoolOff, setStartingCoolOff] = useState(false);
   const [coolOffHours, setCoolOffHours] = useState(4);
   const [endingCoolOff, setEndingCoolOff] = useState(false);
+
+  const replaceQuery = useCallback(
+    (nextTab: SettingsTabId, nextSection?: CommunicationSectionId) => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", nextTab);
+      if (nextTab === "communication") {
+        params.set("section", nextSection ?? communicationSection);
+      } else {
+        params.delete("section");
+      }
+      const query = params.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [communicationSection, pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    const gmail = searchParams.get("gmail");
+    const currentTab = searchParams.get("tab");
+    if (gmail && !currentTab) {
+      replaceQuery("communication", "channels");
+    }
+  }, [replaceQuery, searchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,12 +174,25 @@ export function SettingsContent({ profile }: SettingsContentProps) {
             quiet_hours_enabled: false,
           });
         }
-      } finally {
-        if (!cancelled) setSettingsLoading(false);
+      } catch {
+        if (!cancelled) {
+          setCaseSettings({
+            case_id: null,
+            app_mode: "partner",
+            mode: "partner",
+            message_delay_minutes: 0,
+            ai_moderation_level: "standard",
+            messaging_window_start: null,
+            messaging_window_end: null,
+            quiet_hours_enabled: false,
+          });
+        }
       }
     }
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -192,25 +216,48 @@ export function SettingsContent({ profile }: SettingsContentProps) {
       }
       setCoolOffActive((coolData as { active?: { ends_at: string } }).active ?? null);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const saveUserSetting = useCallback(
-    async (field: string, value: boolean | string) => {
-      const res = await fetch("/api/settings/user", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [field]: value }),
+  useEffect(() => {
+    if (!caseSettings?.case_id) {
+      setChildren([]);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/children")
+      .then((res) => (res.ok ? res.json() : { children: [] }))
+      .then((data) => {
+        if (cancelled) return;
+        const rows = Array.isArray((data as { children?: ChildOption[] }).children)
+          ? (data as { children: ChildOption[] }).children
+          : [];
+        setChildren(rows.map((child) => ({ id: child.id, first_name: child.first_name })));
+      })
+      .catch(() => {
+        if (!cancelled) setChildren([]);
       });
-      if (!res.ok) return;
-      const data = await res.json().catch(() => ({}));
-      setUserSettings((prev) => (prev ? { ...prev, [field]: value } : null));
-    },
-    []
-  );
+    return () => {
+      cancelled = true;
+    };
+  }, [caseSettings?.case_id]);
+
+  const saveUserSetting = useCallback(async (field: string, value: boolean | string) => {
+    const res = await fetch("/api/settings/user", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [field]: value }),
+    });
+    if (!res.ok) return;
+    await res.json().catch(() => ({}));
+    setUserSettings((prev) => (prev ? { ...prev, [field]: value } : null));
+  }, []);
 
   const hasCase = !!caseSettings?.case_id;
   const showCommunication = hasCase && (appMode === "coparenting" || appMode === "solo_coparenting");
+  const showCustodySchedule = hasCase && (appMode === "coparenting" || appMode === "solo_coparenting");
 
   const caseDirty =
     hasCase &&
@@ -240,9 +287,7 @@ export function SettingsContent({ profile }: SettingsContentProps) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        showErrorToast(
-          (err as { error?: string }).error ?? "Failed to save"
-        );
+        showErrorToast((err as { error?: string }).error ?? "Failed to save");
         return;
       }
       setCaseSettings((prev) =>
@@ -265,646 +310,433 @@ export function SettingsContent({ profile }: SettingsContentProps) {
     }
   }
 
-  const allSectionsOpen =
-    openFamily &&
-    openChannels &&
-    (showCommunication ? openCommunication : true) &&
-    openNotifications &&
-    openSubscription &&
-    openSage &&
-    openCoolOff &&
-    openPrivacy &&
-    openAccount;
-
   return (
-    <div className="space-y-6">
-      <p className="text-xs md:text-sm text-foreground-secondary mb-4">
-        Subscription, communication, and notifications.
-      </p>
-      <div className="flex justify-start">
-        <button
-          type="button"
-          className="text-xs text-foreground-secondary hover:text-foreground underline cursor-pointer bg-transparent border-none p-0"
-          onClick={() => {
-            if (allSectionsOpen) {
-              setOpenFamily(false);
-              setOpenChannels(false);
-              setOpenCommunication(false);
-              setOpenNotifications(false);
-              setOpenSubscription(false);
-              setOpenSage(false);
-              setOpenCoolOff(false);
-              setOpenPrivacy(false);
-              setOpenAccount(false);
-            } else {
-              setOpenFamily(true);
-              setOpenChannels(true);
-              setOpenCommunication(true);
-              setOpenNotifications(true);
-              setOpenSubscription(true);
-              setOpenSage(true);
-              setOpenCoolOff(true);
-              setOpenPrivacy(true);
-              setOpenAccount(true);
-            }
-          }}
-        >
-          {allSectionsOpen ? "Collapse all" : "Expand all"}
-        </button>
-      </div>
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <SettingsNav value={tab} onChange={(id) => replaceQuery(id as SettingsTabId)} />
+      <div className={`${SETTINGS_MAX_WIDTH} min-w-0 flex-1 space-y-4`}>
+        {caseDirty ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E8E4DC] bg-[#F7F5F1] px-3 py-2">
+            <p className="text-sm text-[#2D3436]">You have unsaved communication or Sage settings.</p>
+            <SettingsActionButton type="button" variant="primary" onClick={() => void saveCaseSettings()} disabled={settingsSaving}>
+              {settingsSaving ? "Saving…" : "Save"}
+            </SettingsActionButton>
+          </div>
+        ) : null}
 
-      <CollapsibleCard
-        open={openSubscription}
-        onToggle={() => setOpenSubscription((o) => !o)}
-        title="Subscription"
-        subtitle="Your current plan and billing"
-      >
-        <Suspense fallback={<p className="text-sm text-[#6B6B6B]">Loading subscription…</p>}>
-          <SubscriptionSection />
-        </Suspense>
-      </CollapsibleCard>
+        <SettingsTabPanel hidden={tab !== "account"} title="Account" description="Your login and timezone">
+          <div className="space-y-3">
+            <SettingsRow label="Name" value={profile?.full_name?.trim() || "Not recorded"} />
+            <SettingsRow label="Login email" value={profile?.email ?? "Not recorded"} />
+            <SettingsRow
+              label="Timezone"
+              description="Used for delivery windows, reports, and calendar events."
+              value={
+                <SettingsSelect value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                  <option value="America/Denver">Mountain (America/Denver)</option>
+                  <option value="America/Los_Angeles">Pacific (America/Los_Angeles)</option>
+                  <option value="America/Chicago">Central (America/Chicago)</option>
+                  <option value="America/New_York">Eastern (America/New_York)</option>
+                  <option value={timezone}>Use browser default ({timezone})</option>
+                </SettingsSelect>
+              }
+            />
+          </div>
+        </SettingsTabPanel>
 
-      <CollapsibleCard
-        open={openFamily}
-        onToggle={() => setOpenFamily((o) => !o)}
-        title="Family"
-        subtitle="Co-parent identity, participation, and replacement"
-      >
-        <CoparentManagement />
-      </CollapsibleCard>
+        <SettingsTabPanel hidden={tab !== "family"} title="Family" description="Co-parent, children, and family access">
+          <FamilyManagement />
+        </SettingsTabPanel>
 
-      <CollapsibleCard
-        open={openChannels}
-        onToggle={() => setOpenChannels((o) => !o)}
-        title={<span className="text-[22px] font-semibold leading-tight">Communication Channels</span>}
-        subtitle="How you communicate with your co-parent"
-      >
-        <CommunicationChannels />
-      </CollapsibleCard>
-
-      {showCommunication && (
-        <CollapsibleCard
-          open={openCommunication}
-          onToggle={() => setOpenCommunication((o) => !o)}
-          title="Communication"
-          subtitle="Preferences for co-parent messaging"
-        >
-          <div className="space-y-4">
-            {/* Per-user communication preferences */}
-            <div className="space-y-2">
-              <Label className="text-xs font-medium text-foreground-secondary">
-                Default pause duration
-              </Label>
-              <select
-                value={userSettings?.default_pause_duration ?? "2hours"}
-                onChange={(e) => {
-                  const v = e.target.value as "30min" | "2hours" | "until_tomorrow";
-                  setUserSettings((prev) =>
-                    prev ? { ...prev, default_pause_duration: v } : null
-                  );
-                  saveUserSetting("default_pause_duration", v);
-                }}
-                className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm w-full max-w-xs"
-              >
-                <option value="30min">30 min</option>
-                <option value="2hours">2 hours</option>
-                <option value="until_tomorrow">Until tomorrow morning</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="send_read_receipts"
-                checked={userSettings?.send_read_receipts ?? false}
-                onChange={(e) => {
-                  const v = e.target.checked;
-                  setUserSettings((prev) =>
-                    prev ? { ...prev, send_read_receipts: v } : null
-                  );
-                  saveUserSetting("send_read_receipts", v);
-                }}
-                className="rounded border-input"
-              />
-              <Label
-                htmlFor="send_read_receipts"
-                className="text-sm font-normal cursor-pointer"
-              >
-                Send read receipts
-              </Label>
-            </div>
-            <p className="text-xs text-foreground-secondary">
-              Read receipts are visible to your co-parent.
-            </p>
-
-            {/* Case-level communication settings */}
-            <div className="border-t border-border pt-4 space-y-4">
-              {/* 1. AI Moderation */}
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-foreground-secondary">
-                  Message moderation
-                </Label>
-                <select
-                  value={
-                    aiLevel === "high"
-                      ? "full"
-                      : aiLevel === "standard"
-                        ? "gentle"
-                        : "off"
-                  }
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setAiLevel(
-                      v === "full"
-                        ? "high"
-                        : v === "gentle"
-                          ? "standard"
-                          : "off"
-                    );
-                  }}
-                  className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm w-full max-w-xs"
-                >
-                  <option value="off">Off</option>
-                  <option value="gentle">Gentle</option>
-                  <option value="full">Full</option>
-                </select>
-                <p className="text-xs text-foreground-secondary">
-                  Sage reviews messages before they send. Off: no AI review.
-                  Gentle: Sage suggests rewrites but you can override. Full:
-                  blocks messages that fail tone check.
-                </p>
-              </div>
-
-              {/* 2. Cool-off delay */}
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-foreground-secondary">
-                  Cool-off delay
-                </Label>
-                <select
-                  value={
-                    messageDelay === 0
-                      ? "0"
-                      : messageDelay === 5
-                        ? "5"
-                        : messageDelay === 15
-                          ? "15"
-                          : messageDelay === 30
-                            ? "30"
-                            : messageDelay === 60
-                              ? "60"
-                              : "0"
-                  }
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setMessageDelay(v);
-                  }}
-                  className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm w-full max-w-xs"
-                >
-                  <option value="0">None</option>
-                  <option value="5">5 minutes</option>
-                  <option value="15">15 minutes</option>
-                  <option value="30">30 minutes</option>
-                  <option value="60">1 hour</option>
-                </select>
-                <p className="text-xs text-foreground-secondary">
-                  Add a pause before messages are sent.
-                </p>
-              </div>
-
-              {/* 3. Messaging window */}
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-foreground-secondary">
-                  Messaging hours
-                </Label>
-                <p className="text-xs text-foreground-secondary">
-                  Only receive co-parent messages during these hours.
-                </p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+        <SettingsTabPanel hidden={tab !== "communication"} title="Communication" description="Channels, messaging hours, and cool-off">
+          <SettingsTabs
+            tabs={[
+              { id: "channels", label: "Channels" },
+              { id: "preferences", label: "Preferences" },
+            ]}
+            value={communicationSection}
+            onChange={(section) => replaceQuery("communication", section)}
+          />
+          <div className={communicationSection === "channels" ? "space-y-4" : "hidden"} hidden={communicationSection !== "channels"}>
+            <CommunicationChannels />
+          </div>
+          <div className={communicationSection === "preferences" ? "space-y-6" : "hidden"} hidden={communicationSection !== "preferences"}>
+            {showCommunication ? (
+              <SettingsSubsection title="Messaging">
+                <div className="space-y-3">
+                  <SettingsRow
+                    label="Default pause"
+                    value={
+                      <SettingsSelect
+                        value={userSettings?.default_pause_duration ?? "2hours"}
+                        onChange={(event) => {
+                          const value = event.target.value as "30min" | "2hours" | "until_tomorrow";
+                          setUserSettings((prev) => (prev ? { ...prev, default_pause_duration: value } : null));
+                          void saveUserSetting("default_pause_duration", value);
+                        }}
+                      >
+                        <option value="30min">30 min</option>
+                        <option value="2hours">2 hours</option>
+                        <option value="until_tomorrow">Until tomorrow morning</option>
+                      </SettingsSelect>
+                    }
+                  />
+                  <SettingsCheckbox
+                    id="send_read_receipts"
+                    checked={userSettings?.send_read_receipts ?? false}
+                    onChange={(checked) => {
+                      setUserSettings((prev) => (prev ? { ...prev, send_read_receipts: checked } : null));
+                      void saveUserSetting("send_read_receipts", checked);
+                    }}
+                    label="Send read receipts"
+                    description="Read receipts are visible to your co-parent."
+                  />
+                  <SettingsRow
+                    label="Cool-off delay"
+                    description="Add a pause before messages are sent."
+                    value={
+                      <SettingsSelect
+                        value={
+                          messageDelay === 0 || messageDelay === 5 || messageDelay === 15 || messageDelay === 30 || messageDelay === 60
+                            ? String(messageDelay)
+                            : "0"
+                        }
+                        onChange={(event) => setMessageDelay(Number(event.target.value))}
+                      >
+                        <option value="0">None</option>
+                        <option value="5">5 minutes</option>
+                        <option value="15">15 minutes</option>
+                        <option value="30">30 minutes</option>
+                        <option value="60">1 hour</option>
+                      </SettingsSelect>
+                    }
+                  />
+                  <SettingsCheckbox
                     id="messaging_hours_enabled"
                     checked={quietHoursEnabled}
-                    onChange={(e) => setQuietHoursEnabled(e.target.checked)}
-                    className="rounded border-input"
+                    onChange={setQuietHoursEnabled}
+                    label="Enable messaging hours"
+                    description="Only receive co-parent messages during these hours."
                   />
-                  <Label
-                    htmlFor="messaging_hours_enabled"
-                    className="text-sm font-normal cursor-pointer"
-                  >
-                    Enable messaging hours
-                  </Label>
+                  {quietHoursEnabled ? (
+                    <SettingsRow
+                      label="Messaging hours"
+                      value={
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="time"
+                            value={messagingWindowStart}
+                            onChange={(event) => setMessagingWindowStart(event.target.value)}
+                            className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
+                          />
+                          <span className={SETTINGS_SUPPORTING}>to</span>
+                          <input
+                            type="time"
+                            value={messagingWindowEnd}
+                            onChange={(event) => setMessagingWindowEnd(event.target.value)}
+                            className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
+                          />
+                        </div>
+                      }
+                    />
+                  ) : null}
                 </div>
-                {quietHoursEnabled && (
-                  <div className="mt-2 flex items-center gap-2 flex-wrap">
-                    <input
-                      type="time"
-                      value={messagingWindowStart}
-                      onChange={(e) => setMessagingWindowStart(e.target.value)}
-                      className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm"
-                    />
-                    <span className="text-xs text-foreground-secondary">to</span>
-                    <input
-                      type="time"
-                      value={messagingWindowEnd}
-                      onChange={(e) => setMessagingWindowEnd(e.target.value)}
-                      className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm"
-                    />
-                  </div>
-                )}
-              </div>
+              </SettingsSubsection>
+            ) : (
+              <p className={SETTINGS_SUPPORTING}>Messaging preferences are available when this case includes a co-parent.</p>
+            )}
 
-              {caseDirty && (
-                <Button
-                  size="sm"
-                  className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-                  onClick={saveCaseSettings}
-                  disabled={settingsSaving}
-                >
-                  {settingsSaving ? "Saving…" : "Save"}
-                </Button>
-              )}
-            </div>
-          </div>
-        </CollapsibleCard>
-      )}
-
-      <div className="border-t border-border pt-6">
-        <CollapsibleCard
-          open={openNotifications}
-        onToggle={() => setOpenNotifications((o) => !o)}
-        title="Notifications"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="push_notifications"
-              checked={pushNotifications}
-              onChange={(e) => setPushNotifications(e.target.checked)}
-              className="rounded border-input"
-            />
-            <Label htmlFor="push_notifications" className="text-sm font-normal cursor-pointer">
-              Push notifications
-            </Label>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-xs font-medium text-foreground-secondary">Notification frequency</Label>
-            <select
-              value={notificationFrequency}
-              onChange={(e) => setNotificationFrequency(e.target.value as "immediate" | "daily")}
-              className="flex h-9 rounded-md border border-input bg-background px-2 py-1 text-sm max-w-xs"
-            >
-              <option value="immediate">Immediate</option>
-              <option value="daily">Daily digest</option>
-            </select>
-          </div>
-          <p className="text-xs text-foreground-secondary">Notification preferences are device-specific.</p>
-          <CommunicationNotificationPreferences />
-
-          <div className="mt-4 border-t border-border pt-4 space-y-3">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-foreground">Delivery window</p>
-              <p className="text-xs text-foreground-secondary">
-                Control when co-parent messages are delivered to you.
-              </p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+            <SettingsSubsection title="Delivery window" description="Control when co-parent messages are delivered to you.">
+              <div className="space-y-3">
+                <SettingsCheckbox
                   id="delivery_window_enabled"
                   checked={userSettings?.delivery_window_enabled ?? false}
-                  onChange={async (e) => {
-                    const v = e.target.checked;
-                    setUserSettings((prev) =>
-                      prev ? { ...prev, delivery_window_enabled: v } : null
-                    );
-                    await saveUserSetting("delivery_window_enabled", v);
+                  onChange={async (checked) => {
+                    setUserSettings((prev) => (prev ? { ...prev, delivery_window_enabled: checked } : null));
+                    await saveUserSetting("delivery_window_enabled", checked);
                   }}
-                  className="rounded border-input"
+                  label="Enable delivery window"
                 />
-                <Label
-                  htmlFor="delivery_window_enabled"
-                  className="text-sm font-normal cursor-pointer"
-                >
-                  Enable delivery window
-                </Label>
+                {userSettings?.delivery_window_enabled ? (
+                  <SettingsRow
+                    label="Deliver between"
+                    description="Messages outside this window will be delivered when your window opens. Emergency messages always come through immediately."
+                    value={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="time"
+                          value={userSettings?.delivery_start_time ?? ""}
+                          onChange={async (event) => {
+                            const value = event.target.value || null;
+                            setUserSettings((prev) => (prev ? { ...prev, delivery_start_time: value } : null));
+                            await saveUserSetting("delivery_start_time", value ?? "");
+                          }}
+                          className="h-9 w-28 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
+                        />
+                        <span className={SETTINGS_SUPPORTING}>to</span>
+                        <input
+                          type="time"
+                          value={userSettings?.delivery_end_time ?? ""}
+                          onChange={async (event) => {
+                            const value = event.target.value || null;
+                            setUserSettings((prev) => (prev ? { ...prev, delivery_end_time: value } : null));
+                            await saveUserSetting("delivery_end_time", value ?? "");
+                          }}
+                          className="h-9 w-28 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
+                        />
+                      </div>
+                    }
+                  />
+                ) : null}
               </div>
-            </div>
+            </SettingsSubsection>
 
-            {userSettings?.delivery_window_enabled && (
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-foreground-secondary">
-                  Deliver messages between:
-                </Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="time"
-                    value={userSettings?.delivery_start_time ?? ""}
-                    onChange={async (e) => {
-                      const v = e.target.value || null;
-                      setUserSettings((prev) =>
-                        prev ? { ...prev, delivery_start_time: v } : null
-                      );
-                      await saveUserSetting("delivery_start_time", v ?? "");
-                    }}
-                    className="flex h-8 w-28 rounded-md border border-input bg-background px-2 py-1 text-xs"
-                  />
-                  <span className="text-xs text-foreground-secondary">to</span>
-                  <input
-                    type="time"
-                    value={userSettings?.delivery_end_time ?? ""}
-                    onChange={async (e) => {
-                      const v = e.target.value || null;
-                      setUserSettings((prev) =>
-                        prev ? { ...prev, delivery_end_time: v } : null
-                      );
-                      await saveUserSetting("delivery_end_time", v ?? "");
-                    }}
-                    className="flex h-8 w-28 rounded-md border border-input bg-background px-2 py-1 text-xs"
-                  />
-                </div>
-                <p className="text-[11px] text-foreground-secondary">
-                  Messages outside this window will be delivered when your window opens. Emergency messages always come through immediately.
+            <SettingsSubsection title="Cool-off" description="Take a private break from messaging">
+              <div className="space-y-3">
+                {!coolOffActive ? (
+                  <>
+                    <SettingsActionButton type="button" onClick={() => setShowCoolOffSelector((value) => !value)}>
+                      Take a cool-off break
+                    </SettingsActionButton>
+                    {showCoolOffSelector ? (
+                      <div className="space-y-3">
+                        <p className="text-sm font-medium text-[#2D3436]">Duration</p>
+                        <div className="flex flex-wrap gap-2">
+                          {[1, 4, 12, 24, 48].map((hours) => (
+                            <button
+                              key={hours}
+                              type="button"
+                              onClick={() => setCoolOffHours(hours)}
+                              className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
+                                coolOffHours === hours
+                                  ? "border-[#7C8B6E] bg-[#F2F5EF] text-[#5B7A52]"
+                                  : "border-[#E8E4DC] bg-white text-[#2D3436] hover:bg-[#F7F5F1]"
+                              }`}
+                            >
+                              {hours === 1 ? "1 hour" : `${hours} hours`}
+                            </button>
+                          ))}
+                        </div>
+                        <SettingsActionButton
+                          type="button"
+                          variant="primary"
+                          disabled={startingCoolOff}
+                          onClick={async () => {
+                            setStartingCoolOff(true);
+                            try {
+                              const res = await fetch("/api/messages/cool-off", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ hours: coolOffHours }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (res.ok && data.ends_at) {
+                                setCoolOffActive({ ends_at: data.ends_at });
+                                setShowCoolOffSelector(false);
+                              } else {
+                                showErrorToast((data as { error?: string }).error ?? "Could not start cool-off.");
+                              }
+                            } finally {
+                              setStartingCoolOff(false);
+                            }
+                          }}
+                        >
+                          {startingCoolOff ? "Starting…" : "Start cool-off"}
+                        </SettingsActionButton>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-sm text-[#2D3436]">
+                      Cool-off active — ends at{" "}
+                      {new Date(coolOffActive.ends_at).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                    <SettingsActionButton
+                      type="button"
+                      disabled={endingCoolOff}
+                      onClick={async () => {
+                        setEndingCoolOff(true);
+                        try {
+                          const res = await fetch("/api/messages/cool-off", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ end_early: true }),
+                          });
+                          if (res.ok) setCoolOffActive(null);
+                        } finally {
+                          setEndingCoolOff(false);
+                        }
+                      }}
+                    >
+                      {endingCoolOff ? "Ending…" : "End early"}
+                    </SettingsActionButton>
+                  </div>
+                )}
+                <p className={SETTINGS_SUPPORTING}>
+                  During cool-off, you cannot send messages. Incoming messages are held until your break ends. Your co-parent will not know you are on a break.
+                </p>
+                <p className={SETTINGS_SUPPORTING}>Emergency messages from your co-parent will still come through.</p>
+              </div>
+            </SettingsSubsection>
+          </div>
+        </SettingsTabPanel>
+
+        <SettingsTabPanel hidden={tab !== "sage"} title="Sage" description="How Sage reviews and supports your communication">
+          <div className="space-y-6">
+            {showCommunication ? (
+              <SettingsSubsection title="Message moderation">
+                <SettingsRow
+                  label="Message moderation"
+                  description="Sage reviews messages before they send. Off: no AI review. Gentle: Sage suggests rewrites but you can override. Full: blocks messages that fail tone check."
+                  value={
+                    <SettingsSelect
+                      value={aiLevel === "high" ? "full" : aiLevel === "standard" ? "gentle" : "off"}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setAiLevel(value === "full" ? "high" : value === "gentle" ? "standard" : "off");
+                      }}
+                    >
+                      <option value="off">Off</option>
+                      <option value="gentle">Gentle</option>
+                      <option value="full">Full</option>
+                    </SettingsSelect>
+                  }
+                />
+              </SettingsSubsection>
+            ) : null}
+            <SettingsSubsection title="Sage support" description="Control how Sage supports your communication">
+              <div className="space-y-3">
+                <SettingsCheckbox
+                  id="sage_message_review"
+                  checked={userSettings?.sage_message_review ?? true}
+                  onChange={(checked) => {
+                    setUserSettings((prev) => (prev ? { ...prev, sage_message_review: checked } : null));
+                    void saveUserSetting("sage_message_review", checked);
+                  }}
+                  label="Sage message review"
+                  description="Sage reviews messages before sending."
+                />
+                <SettingsCheckbox
+                  id="proactive_nudges"
+                  checked={userSettings?.proactive_sage_enabled ?? true}
+                  onChange={(checked) => {
+                    setUserSettings((prev) => (prev ? { ...prev, proactive_sage_enabled: checked } : null));
+                    void saveUserSetting("proactive_sage_enabled", checked);
+                  }}
+                  label="Proactive nudges"
+                  description="Sage suggests support when conversations get tense."
+                />
+                <SettingsCheckbox
+                  id="vow_references"
+                  checked={userSettings?.vow_references ?? true}
+                  onChange={(checked) => {
+                    setUserSettings((prev) => (prev ? { ...prev, vow_references: checked } : null));
+                    void saveUserSetting("vow_references", checked);
+                  }}
+                  label="Vow references"
+                  description="Sage may gently reference your vow during private coaching."
+                />
+                <p className={SETTINGS_SUPPORTING}>
+                  These settings apply to all conversations. You can override per conversation from the thread header.
                 </p>
               </div>
-            )}
+            </SettingsSubsection>
           </div>
-        </div>
-      </CollapsibleCard>
-      </div>
+        </SettingsTabPanel>
 
-      <CollapsibleCard
-        open={openSage}
-        onToggle={() => setOpenSage((o) => !o)}
-        title={
-          <span className="flex items-center gap-2">
-            <Feather className="h-5 w-5 text-[#7C8B6E]" />
-            Sage
-          </span>
-        }
-        subtitle="Control how Sage supports your communication"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="sage_message_review"
-              checked={userSettings?.sage_message_review ?? true}
-              onChange={(e) => {
-                const v = e.target.checked;
-                setUserSettings((prev) => (prev ? { ...prev, sage_message_review: v } : null));
-                saveUserSetting("sage_message_review", v);
-              }}
-              className="rounded border-input"
-            />
-            <Label htmlFor="sage_message_review" className="text-sm font-normal cursor-pointer">
-              Sage message review
-            </Label>
-          </div>
-          <p className="text-xs text-foreground-secondary ml-6">Sage reviews messages before sending.</p>
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="proactive_nudges"
-              checked={userSettings?.proactive_sage_enabled ?? true}
-              onChange={(e) => {
-                const v = e.target.checked;
-                setUserSettings((prev) => (prev ? { ...prev, proactive_sage_enabled: v } : null));
-                saveUserSetting("proactive_sage_enabled", v);
-              }}
-              className="rounded border-input"
-            />
-            <Label htmlFor="proactive_nudges" className="text-sm font-normal cursor-pointer">
-              Proactive nudges
-            </Label>
-          </div>
-          <p className="text-xs text-foreground-secondary ml-6">Sage suggests support when conversations get tense.</p>
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="vow_references"
-              checked={userSettings?.vow_references ?? true}
-              onChange={(e) => {
-                const v = e.target.checked;
-                setUserSettings((prev) => (prev ? { ...prev, vow_references: v } : null));
-                saveUserSetting("vow_references", v);
-              }}
-              className="rounded border-input"
-            />
-            <Label htmlFor="vow_references" className="text-sm font-normal cursor-pointer">
-              Vow references
-            </Label>
-          </div>
-          <p className="text-xs text-foreground-secondary ml-6">Sage may gently reference your vow during private coaching.</p>
-          <p className="text-xs text-foreground-secondary pt-2">
-            These settings apply to all conversations. You can override per conversation from the thread header.
-          </p>
-        </div>
-      </CollapsibleCard>
-
-      <CollapsibleCard
-        open={openCoolOff}
-        onToggle={() => setOpenCoolOff((o) => !o)}
-        title={
-          <span className="flex items-center gap-2">
-            <Moon className="h-5 w-5 text-[#7C8B6E]" />
-            Cool-Off
-          </span>
-        }
-        subtitle="Take a private break from messaging"
-      >
-        <div className="space-y-4">
-          {!coolOffActive ? (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full border-[#7C8B6E] text-[#5B7A52] hover:bg-[#F2F5EF] hover:border-[#5B7A52]"
-                onClick={() => setShowCoolOffSelector((v) => !v)}
-              >
-                Take a cool-off break
-              </Button>
-              {showCoolOffSelector && (
-                <div className="rounded-lg border border-border bg-[#FDFBF7] p-3 space-y-3">
-                  <Label className="text-xs font-medium text-foreground-secondary">Duration</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {[1, 4, 12, 24, 48].map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => setCoolOffHours(h)}
-                        className={cn(
-                          "rounded-full px-3 py-1.5 text-xs border transition-colors",
-                          coolOffHours === h
-                            ? "border-[#7C8B6E] bg-[#F2F5EF] text-[#5B7A52]"
-                            : "border-border bg-background hover:bg-muted/50"
-                        )}
-                      >
-                        {h === 1 ? "1 hour" : `${h} hours`}
-                      </button>
-                    ))}
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="rounded-full h-8 text-xs bg-[#5B7A52] hover:bg-[#476242] text-white"
-                    disabled={startingCoolOff}
-                    onClick={async () => {
-                      setStartingCoolOff(true);
-                      try {
-                        const res = await fetch("/api/messages/cool-off", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ hours: coolOffHours }),
-                        });
-                        const d = await res.json().catch(() => ({}));
-                        if (res.ok && d.ends_at) {
-                          setCoolOffActive({ ends_at: d.ends_at });
-                          setShowCoolOffSelector(false);
-                        } else {
-                          showErrorToast(
-                            (d as { error?: string }).error ?? "Could not start cool-off."
-                          );
-                        }
-                      } finally {
-                        setStartingCoolOff(false);
-                      }
-                    }}
-                  >
-                    {startingCoolOff ? "Starting…" : "Start cool-off"}
-                  </Button>
-                </div>
-              )}
-            </>
+        <SettingsTabPanel
+          hidden={tab !== "schedule"}
+          title="Parenting Schedule"
+          description="Custody rotation, school calendars, holidays, and special days"
+        >
+          {!hasCase ? (
+            <p className={SETTINGS_SUPPORTING}>Parenting schedule settings are available after a case is created.</p>
           ) : (
-            <div className="space-y-2">
-              <p className="text-sm text-foreground">
-                Cool-off active — ends at{" "}
-                {new Date(coolOffActive.ends_at).toLocaleString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full h-8 text-xs"
-                disabled={endingCoolOff}
-                onClick={async () => {
-                  setEndingCoolOff(true);
-                  try {
-                    const res = await fetch("/api/messages/cool-off", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ end_early: true }),
-                    });
-                    if (res.ok) setCoolOffActive(null);
-                  } finally {
-                    setEndingCoolOff(false);
-                  }
-                }}
-              >
-                {endingCoolOff ? "Ending…" : "End early"}
-              </Button>
+            <div className="space-y-6">
+              {showCustodySchedule && caseSettings?.case_id ? (
+                <SettingsSubsection title="Custody schedule">
+                  <CustodyScheduleSetup caseId={caseSettings.case_id} userId={userId ?? undefined} onSave={() => router.refresh()} />
+                </SettingsSubsection>
+              ) : null}
+              <SchoolCalendarSection caseId={caseSettings?.case_id ?? null} children={children} />
+              <HolidayCustodySection />
             </div>
           )}
-          <p className="text-xs text-foreground-secondary">
-            During cool-off, you cannot send messages. Incoming messages are held until your break ends. Your co-parent will not know you are on a break.
-          </p>
-          <p className="text-xs text-foreground-secondary">
-            Emergency messages from your co-parent will still come through.
-          </p>
-        </div>
-      </CollapsibleCard>
+        </SettingsTabPanel>
 
-      <CollapsibleCard
-        open={openPrivacy}
-        onToggle={() => setOpenPrivacy((o) => !o)}
-        title="Privacy"
-        subtitle="What's shared and what stays private"
-      >
-        <ul className="space-y-2 text-sm text-foreground-secondary">
-          <li className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#7C8B6E] shrink-0" />
-            Your vows are always private
-          </li>
-          <li className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#7C8B6E] shrink-0" />
-            Sage coaching conversations are always private
-          </li>
-          <li className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#7C8B6E] shrink-0" />
-            Cool-off breaks are always private
-          </li>
-          <li className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#7C8B6E] shrink-0" />
-            Thread summaries may appear in reports
-          </li>
-          <li className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#7C8B6E] shrink-0" />
-            Structured pauses appear in reports as neutral events
-          </li>
-        </ul>
-      </CollapsibleCard>
+        <SettingsTabPanel hidden={tab !== "notifications"} title="Notifications" description="How and when MyVow contacts you">
+          <div className="space-y-4">
+            <SettingsCheckbox
+              id="push_notifications"
+              checked={pushNotifications}
+              onChange={setPushNotifications}
+              label="Push notifications"
+            />
+            <SettingsRow
+              label="Notification frequency"
+              description="Notification preferences are device-specific."
+              value={
+                <SettingsSelect
+                  value={notificationFrequency}
+                  onChange={(event) => setNotificationFrequency(event.target.value as "immediate" | "daily")}
+                >
+                  <option value="immediate">Immediate</option>
+                  <option value="daily">Daily digest</option>
+                </SettingsSelect>
+              }
+            />
+            <CommunicationNotificationPreferences />
+          </div>
+        </SettingsTabPanel>
 
-      <CollapsibleCard
-        open={openAccount}
-        onToggle={() => setOpenAccount((o) => !o)}
-        title="Account"
-      >
-        <div className="space-y-4">
-          <div>
-            <p className="text-xs font-medium text-foreground-secondary mb-0.5">
-              Login email
-            </p>
-            <p className="text-sm text-foreground">{profile?.email ?? "Not recorded"}</p>
+        <SettingsTabPanel
+          hidden={tab !== "privacy"}
+          title="Privacy & Security"
+          description="What's shared, what stays private, and account security"
+        >
+          <div className="space-y-4">
+            <ul className="space-y-2">
+              {[
+                "Your vows are always private",
+                "Sage coaching conversations are always private",
+                "Cool-off breaks are always private",
+                "Thread summaries may appear in reports",
+                "Structured pauses appear in reports as neutral events",
+              ].map((item) => (
+                <li key={item} className="flex items-center gap-2 text-sm text-[#2D3436]">
+                  <Lock className="h-4 w-4 shrink-0 text-[#7C8B6E]" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
+                Change Password
+              </SettingsActionButton>
+              <SettingsActionButton
+                type="button"
+                variant="danger"
+                onClick={() => {
+                  showErrorToast("Account deletion will permanently remove your data. This flow is not yet enabled.");
+                }}
+              >
+                Delete Account
+              </SettingsActionButton>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-medium text-foreground-secondary mb-0.5">
-              Timezone
-            </p>
-            <p className="text-[11px] text-foreground-secondary mb-1">
-              Used for delivery windows, reports, and calendar events.
-            </p>
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="flex h-9 w-full max-w-xs rounded-md border border-input bg-background px-2 py-1 text-sm"
-            >
-              <option value="America/Denver">Mountain (America/Denver)</option>
-              <option value="America/Los_Angeles">Pacific (America/Los_Angeles)</option>
-              <option value="America/Chicago">Central (America/Chicago)</option>
-              <option value="America/New_York">Eastern (America/New_York)</option>
-              <option value={timezone}>Use browser default ({timezone})</option>
-            </select>
-          </div>
+        </SettingsTabPanel>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              className="rounded-md border border-[#E8E4DC] px-4 py-2 text-sm font-medium text-[#3D3D3D] hover:bg-[#F2F5EF] transition-colors"
-              onClick={() => {
-                router.push("/settings/change-password");
-              }}
-            >
-              Change Password
-            </button>
-            <button
-              type="button"
-              className="rounded-md border border-[#C97B7B] px-4 py-2 text-sm font-medium text-[#A85C5C] hover:bg-[#FDF2F2] transition-colors"
-              onClick={() => {
-                showErrorToast(
-                  "Account deletion will permanently remove your data. This flow is not yet enabled."
-                );
-              }}
-            >
-              Delete Account
-            </button>
-          </div>
-        </div>
-      </CollapsibleCard>
+        <SettingsTabPanel hidden={tab !== "subscription"} title="Subscription" description="Your current plan and billing">
+          <Suspense fallback={<p className={SETTINGS_SUPPORTING}>Loading subscription…</p>}>
+            <SubscriptionSection />
+          </Suspense>
+        </SettingsTabPanel>
+      </div>
     </div>
   );
 }

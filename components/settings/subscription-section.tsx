@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+import {
+  SETTINGS_SUPPORTING,
+  SettingsActionButton,
+  SettingsRow,
+  SettingsSubsection,
+} from "@/components/settings/settings-ui";
 import {
   PLAN_CATALOG,
   planById,
@@ -60,7 +65,7 @@ export function SubscriptionSection() {
   }, []);
 
   if (loading && !state) {
-    return <p className="text-sm text-[#6B6B6B]">Loading subscription…</p>;
+    return <p className={SETTINGS_SUPPORTING}>Loading subscription…</p>;
   }
 
   const pilot = state?.pilot_user === true;
@@ -70,6 +75,8 @@ export function SubscriptionSection() {
     periodEnd: state?.subscription_period_end,
     pilot,
   });
+  const paidPlan = plan.id !== "free";
+  const canUpgrade = plan.id !== "pro";
 
   async function handleUpgrade(next: PlanDefinition) {
     const priceId = planPriceId(next);
@@ -134,81 +141,66 @@ export function SubscriptionSection() {
 
   if (pilot) {
     return (
-      <div className="max-w-xl space-y-2">
-        <p className="text-xs text-[#6B6B6B]">Current plan</p>
-        <p className="text-base font-medium text-[#3D3D3D]">Pilot Member — Free for Life</p>
-        <p className="text-sm text-[#6B6B6B]">Thank you for being an early believer in MyVow.</p>
+      <div className="space-y-3">
+        <SettingsRow
+          label="Current plan"
+          value="Pilot Member — Free for Life"
+          description="Thank you for being an early believer in MyVow."
+        />
       </div>
     );
   }
 
-  const canUpgrade = plan.id !== "pro";
-
   return (
-    <div className="max-w-xl space-y-3">
-      <div className="space-y-0.5">
-        <p className="text-xs text-[#6B6B6B]">Current plan</p>
-        <p className="text-base font-medium text-[#3D3D3D]">{plan.name}</p>
-      </div>
-      <div className="space-y-0.5">
-        <p className="text-xs text-[#6B6B6B]">Price</p>
-        <p className="text-base font-medium text-[#3D3D3D]">{plan.priceLabel}</p>
-      </div>
-      <div className="space-y-0.5">
-        <p className="text-xs text-[#6B6B6B]">Status</p>
-        <p className="text-base font-medium text-[#3D3D3D]">{statusLabel}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-full h-8 text-xs"
-          disabled={portalLoading}
-          onClick={() => void handleManagePortal()}
-        >
-          {portalLoading ? "Opening…" : "Manage Subscription"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-full h-8 text-xs bg-[#7B9E87] hover:bg-[#6A8A78] text-white"
-          onClick={() => setCompareOpen((open) => !open)}
-        >
-          {canUpgrade ? "Upgrade Plan" : "Compare Plans"}
-        </Button>
-      </div>
+    <div className="space-y-3">
+      <SettingsRow
+        label="Current plan"
+        value={plan.name}
+        action={
+          <>
+            {paidPlan ? (
+              <SettingsActionButton type="button" disabled={portalLoading} onClick={() => void handleManagePortal()}>
+                {portalLoading ? "Opening…" : "Manage Subscription"}
+              </SettingsActionButton>
+            ) : null}
+            <SettingsActionButton type="button" variant="primary" onClick={() => setCompareOpen((open) => !open)}>
+              {canUpgrade ? "Upgrade Plan" : "Compare Plans"}
+            </SettingsActionButton>
+          </>
+        }
+      />
+      {paidPlan ? <SettingsRow label="Price" value={plan.priceLabel} /> : null}
+      {paidPlan ? <SettingsRow label="Status" value={statusLabel} /> : null}
       {compareOpen ? (
-        <div className="space-y-3 pt-1">
-          {PLAN_CATALOG.map((item) => (
-            <div key={item.id} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="text-sm font-medium text-[#3D3D3D]">
-                  {item.name}
-                  {item.id === plan.id ? " · Current" : ""}
-                </p>
-                <p className="text-sm font-medium text-[#3D3D3D]">{item.priceLabel}</p>
+        <SettingsSubsection title="Plan comparison">
+          <div className="space-y-4">
+            {PLAN_CATALOG.map((item) => (
+              <div key={item.id} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-sm font-medium text-[#2D3436]">
+                    {item.name}
+                    {item.id === plan.id ? " · Current" : ""}
+                  </p>
+                  <p className="text-sm text-[#2D3436]">{item.priceLabel}</p>
+                </div>
+                <ul className={`space-y-0.5 ${SETTINGS_SUPPORTING}`}>
+                  {item.features.map((feature) => (
+                    <li key={feature}>{feature}</li>
+                  ))}
+                </ul>
+                {item.id !== "free" && item.id !== plan.id ? (
+                  <SettingsActionButton
+                    type="button"
+                    disabled={busyPlan === item.id}
+                    onClick={() => void handleUpgrade(item)}
+                  >
+                    {busyPlan === item.id ? "Starting checkout…" : `Upgrade to ${item.name}`}
+                  </SettingsActionButton>
+                ) : null}
               </div>
-              <ul className="space-y-0.5 text-xs text-[#6B6B6B]">
-                {item.features.map((feature) => (
-                  <li key={feature}>{feature}</li>
-                ))}
-              </ul>
-              {item.id !== "free" && item.id !== plan.id ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full h-8 text-xs"
-                  disabled={busyPlan === item.id}
-                  onClick={() => void handleUpgrade(item)}
-                >
-                  {busyPlan === item.id ? "Starting checkout…" : `Upgrade to ${item.name}`}
-                </Button>
-              ) : null}
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </SettingsSubsection>
       ) : null}
     </div>
   );

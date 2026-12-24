@@ -93,8 +93,24 @@ export function gmailConnectionLabel(status: string | null | undefined): string 
   return "Not connected";
 }
 
+export function gmailAccountActionLabel(status: string | null | undefined): string {
+  if (status === "connected") return "Change Account";
+  if (status === "expired") return "Reconnect Gmail";
+  return "Connect Gmail";
+}
+
 export function automaticCheckingLabel(gmailConnected: boolean): string {
   return gmailConnected ? "On" : "Off";
+}
+
+export function registeredEmailMismatch(
+  registeredEmail: string | null | undefined,
+  gmailAddress: string | null | undefined
+): boolean {
+  const registered = (registeredEmail ?? "").trim();
+  const gmail = (gmailAddress ?? "").trim();
+  if (!registered || !gmail) return false;
+  return !sameEmail(registered, gmail);
 }
 
 export function isStandardCivilCommunicatorSender(email: string | null | undefined): boolean {

@@ -5,7 +5,7 @@
 ALTER TABLE public.user_settings
   ADD COLUMN IF NOT EXISTS sending_delay_minutes integer NOT NULL DEFAULT 0;
 
-DO $$
+DO LANGUAGE plpgsql $comm_prefs_delay$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'user_settings_sending_delay_minutes_check'
@@ -14,7 +14,8 @@ BEGIN
       ADD CONSTRAINT user_settings_sending_delay_minutes_check
       CHECK (sending_delay_minutes IN (0, 5, 15, 30, 60));
   END IF;
-END $$;
+END
+$comm_prefs_delay$;
 
 ALTER TABLE public.parent_notifications
   ADD COLUMN IF NOT EXISTS deferred_until timestamptz;
@@ -102,8 +103,7 @@ CREATE INDEX IF NOT EXISTS idx_scheduled_outgoing_sends_sending
 
 CREATE OR REPLACE FUNCTION public.scheduled_outgoing_sends_protect_snapshot()
 RETURNS trigger
-LANGUAGE plpgsql
-AS $$
+AS $protect_snapshot$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NEW.user_id IS DISTINCT FROM OLD.user_id
@@ -143,7 +143,8 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$;
+$protect_snapshot$
+LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS scheduled_outgoing_sends_protect_snapshot ON public.scheduled_outgoing_sends;
 CREATE TRIGGER scheduled_outgoing_sends_protect_snapshot
@@ -153,10 +154,7 @@ CREATE TRIGGER scheduled_outgoing_sends_protect_snapshot
 
 CREATE OR REPLACE FUNCTION public.claim_scheduled_outgoing_send(p_id uuid, p_claim_token text, p_now timestamptz)
 RETURNS SETOF public.scheduled_outgoing_sends
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
+AS $claim_scheduled_send$
 BEGIN
   RETURN QUERY
   UPDATE public.scheduled_outgoing_sends
@@ -169,14 +167,14 @@ BEGIN
     AND scheduled_for <= p_now
   RETURNING *;
 END;
-$$;
+$claim_scheduled_send$
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public;
 
 CREATE OR REPLACE FUNCTION public.cancel_scheduled_outgoing_send(p_id uuid, p_user_id uuid, p_now timestamptz)
 RETURNS SETOF public.scheduled_outgoing_sends
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
+AS $cancel_scheduled_send$
 BEGIN
   RETURN QUERY
   UPDATE public.scheduled_outgoing_sends
@@ -187,7 +185,10 @@ BEGIN
     AND status IN ('scheduled', 'held')
   RETURNING *;
 END;
-$$;
+$cancel_scheduled_send$
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public;
 
 REVOKE ALL ON FUNCTION public.claim_scheduled_outgoing_send(uuid, text, timestamptz) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.cancel_scheduled_outgoing_send(uuid, uuid, timestamptz) FROM PUBLIC;
@@ -198,7 +199,7 @@ REVOKE ALL ON FUNCTION public.cancel_scheduled_outgoing_send(uuid, uuid, timesta
 GRANT EXECUTE ON FUNCTION public.claim_scheduled_outgoing_send(uuid, text, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cancel_scheduled_outgoing_send(uuid, uuid, timestamptz) TO service_role;
 
-DO $$
+DO LANGUAGE plpgsql $comm_prefs_privs$
 DECLARE
   claim_sig text := 'public.claim_scheduled_outgoing_send(uuid, text, timestamptz)';
   cancel_sig text := 'public.cancel_scheduled_outgoing_send(uuid, uuid, timestamptz)';
@@ -228,7 +229,8 @@ BEGIN
   THEN
     RAISE EXCEPTION 'claim and cancel scheduled-send functions must be executable by service_role';
   END IF;
-END $$;
+END
+$comm_prefs_privs$;
 
 ALTER TABLE public.scheduled_outgoing_sends ENABLE ROW LEVEL SECURITY;
 

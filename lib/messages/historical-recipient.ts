@@ -158,6 +158,22 @@ export function decideHistoricalRecipient(input: {
   }
 
   if (!historicalMember) {
+    const foreignSender = (input.incoming ?? []).find((signal) => {
+      const senderId = clean(signal.senderId);
+      if (!senderId || senderId === input.senderId) return false;
+      return (
+        senderId !== clean(active?.user_id) && senderId !== clean(active?.historical_user_id)
+      );
+    });
+    if (foreignSender) {
+      return {
+        historical: true,
+        blocked: true,
+        reason: HISTORICAL_SEND_BLOCK,
+        recipientName: clean(input.proposalName) || "Previous co-parent",
+        recipientEmail: clean(foreignSender.senderEmail) || clean(input.conversationEmail) || null,
+      };
+    }
     return {
       historical: false,
       blocked: false,

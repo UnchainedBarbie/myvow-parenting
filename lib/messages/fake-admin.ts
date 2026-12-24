@@ -38,7 +38,8 @@ export class FakeDb {
 }
 
 class FakeQuery implements PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }> {
-  private op: "select" | "insert" | "update" | "delete" = "select";
+  private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
+  private ignoreDuplicates = false;
   private payload: Row | Row[] | null = null;
   private filters: Filter[] = [];
   private filtered: string[] = [];
@@ -67,6 +68,13 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { message: string
   }
   delete(): this {
     this.op = "delete";
+    return this;
+  }
+  upsert(payload: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }): this {
+    this.op = "upsert";
+    this.payload = payload;
+    this.ignoreDuplicates = opts?.ignoreDuplicates === true;
+    void opts?.onConflict;
     return this;
   }
   eq(column: string, value: unknown): this {
@@ -146,6 +154,21 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { message: string
 
   private run(): { data: unknown; error: { message: string; code?: string } | null } {
     const missing = this.db.missingColumns[this.name] ?? [];
+    if (this.op === "upsert") {
+      const incoming = Array.isArray(this.payload) ? this.payload : [this.payload as Row];
+      const keys = this.db.uniqueKeys[this.name] ?? [["case_id", "email"]];
+      for (const row of incoming) {
+        const existing = this.db.table(this.name).find((saved) =>
+          keys.some((key) => key.every((column) => saved[column] === row[column]))
+        );
+        if (existing) {
+          if (!this.ignoreDuplicates) Object.assign(existing, row);
+          continue;
+        }
+        this.db.table(this.name).push({ id: this.db.nextId(this.name), created_at: new Date().toISOString(), ...row });
+      }
+      return { data: null, error: null };
+    }
     if (this.op === "insert") {
       const incoming = Array.isArray(this.payload) ? this.payload : [this.payload as Row];
       for (const row of incoming) {

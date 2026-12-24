@@ -31,6 +31,7 @@ import {
 import { SageSessionOverflowMenu } from "@/components/sage/sage-session-overflow-menu";
 import { OutboundReviewPanel } from "@/components/messages/outbound-review-panel";
 import { requestOutboundReview, type OutboundReview } from "@/lib/messages/outbound-review";
+import { BreakPresentationBar, useBreakPresentation } from "@/components/communication/break-presentation-bar";
 
 type ListFilter = "all" | "incident" | "flagged" | "archived";
 
@@ -81,6 +82,7 @@ export function SageSplitView() {
     string[] | null
   >(null);
   const [loadingPatterns, setLoadingPatterns] = useState(false);
+  const breakView = useBreakPresentation();
 
   const showListPanel = !urlSessionId;
   const selectedSession =
@@ -98,14 +100,14 @@ export function SageSplitView() {
   const loadSessions = useCallback(async () => {
     setLoadingSessions(true);
     try {
-      const list = await fetchSageSessions(listFilter);
+      const list = await fetchSageSessions(listFilter, breakView.includeHeld);
       setSessions(list);
     } catch {
       showErrorToast("Could not load sessions.");
     } finally {
       setLoadingSessions(false);
     }
-  }, [listFilter]);
+  }, [listFilter, breakView.includeHeld, breakView.active]);
 
   useEffect(() => {
     void loadSessions();
@@ -369,6 +371,16 @@ export function SageSplitView() {
                 />
               </div>
             </div>
+
+            {breakView.active ? (
+              <div className="border-b border-[#E8E4DC] px-3 py-2">
+                <BreakPresentationBar
+                  endsAt={breakView.endsAt}
+                  includeHeld={breakView.includeHeld}
+                  onToggleHeld={breakView.setIncludeHeld}
+                />
+              </div>
+            ) : null}
 
             <div className="flex items-center gap-2 px-3 py-2 border-b border-[#E8E4DC]">
               <select

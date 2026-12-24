@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { ensureConversationSession } from "@/lib/sage/process-inbox-item";
 import { replacedAccountDenied } from "@/lib/auth/case-parent";
+import {
+  loadBreakHold,
+  sessionIsHeld,
+  wantsHeldCommunications,
+} from "@/lib/communication/break-presentation";
 
 const SESSION_COLUMNS =
   "id, user_id, title, category, created_at, updated_at, flagged, archived, documented, documented_at, session_type, conversation_id";
@@ -90,7 +95,16 @@ export async function GET(request: NextRequest) {
           | "incident",
     }));
 
-    return NextResponse.json({ sessions });
+    const includeHeld = wantsHeldCommunications(searchParams.get("include_held"));
+    const hold = await loadBreakHold(admin, user.id);
+    const visible = includeHeld ? sessions : sessions.filter((session) => !sessionIsHeld(hold, session));
+
+    return NextResponse.json({
+      sessions: visible,
+      break: hold.active
+        ? { ends_at: hold.endsAt, held_count: sessions.filter((session) => sessionIsHeld(hold, session)).length }
+        : null,
+    });
   } catch (e) {
     // eslint-disable-next-line no-console
     console.error("[sage/sessions] error:", e);

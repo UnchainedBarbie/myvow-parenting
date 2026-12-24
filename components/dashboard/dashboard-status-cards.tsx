@@ -25,6 +25,7 @@ import {
   type ReviewedDraft,
 } from "@/lib/messages/outbound-review";
 import { nextSendAttempt, type SendAttempt } from "@/lib/messages/send-attempt";
+import { BreakPresentationBar, useBreakPresentation } from "@/components/communication/break-presentation-bar";
 
 const SUB_LINK_CLASS =
   "text-[11px] text-[#5B7A52] underline-offset-2 hover:underline";
@@ -68,6 +69,7 @@ function ModuleTiles({
   const router = useRouter();
   const openItems = useOpenItems();
   const inbox = useInboxReview();
+  const breakView = useBreakPresentation();
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [reminderText, setReminderText] = useState("");
   const [sendingReminder, setSendingReminder] = useState(false);
@@ -227,6 +229,23 @@ function ModuleTiles({
           )}
         </div>
       )}
+      {breakView.active ? (
+        <div className="mb-3">
+          <BreakPresentationBar
+            endsAt={breakView.endsAt}
+            includeHeld={breakView.includeHeld}
+            onToggleHeld={(next) => {
+              breakView.setIncludeHeld(next);
+              const url = new URL(window.location.href);
+              if (next) url.searchParams.set("include_held", "1");
+              else url.searchParams.delete("include_held");
+              window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+              void openItems.load({ silent: true });
+              router.refresh();
+            }}
+          />
+        </div>
+      ) : null}
       <div id="open-items" className="grid scroll-mt-4 items-stretch gap-3 md:grid-cols-2">
         {MODULES.map((module) => {
           const count = moduleCount(module.type);

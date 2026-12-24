@@ -57,10 +57,12 @@ export async function createSageSession(
 }
 
 export async function fetchSageSessions(
-  filter: "all" | "incident" | "flagged" | "archived" = "all"
+  filter: "all" | "incident" | "flagged" | "archived" = "all",
+  includeHeld = false
 ): Promise<SageSessionRow[]> {
+  const held = includeHeld ? "&include_held=1" : "";
   const res = await fetch(
-    `/api/sage/sessions?filter=${encodeURIComponent(filter)}`
+    `/api/sage/sessions?filter=${encodeURIComponent(filter)}${held}`
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

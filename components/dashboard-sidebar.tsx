@@ -43,6 +43,7 @@ import {
 } from "@/lib/sage-sessions-client";
 import { SageSessionOverflowMenu } from "@/components/sage/sage-session-overflow-menu";
 import { showErrorToast } from "@/components/ui/toaster";
+import { BreakPresentationBar, useBreakPresentation } from "@/components/communication/break-presentation-bar";
 
 const SIDEBAR_CHAT_LIMIT = 10;
 
@@ -80,15 +81,16 @@ export function DashboardSidebar({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const breakView = useBreakPresentation();
 
   const loadSessions = useCallback(async () => {
     try {
-      const list = await fetchSageSessions("all");
+      const list = await fetchSageSessions("all", breakView.includeHeld);
       setSessions(list);
     } catch {
       // Sidebar list is best-effort; the Chats page still loads the full set.
     }
-  }, []);
+  }, [breakView.includeHeld, breakView.active]);
 
   useEffect(() => {
     void loadSessions();
@@ -275,6 +277,15 @@ export function DashboardSidebar({
             >
               {creating === "incident" ? "Starting…" : "New incident report"}
             </button>
+            {breakView.active ? (
+              <div className="px-3 py-1">
+                <BreakPresentationBar
+                  endsAt={breakView.endsAt}
+                  includeHeld={breakView.includeHeld}
+                  onToggleHeld={breakView.setIncludeHeld}
+                />
+              </div>
+            ) : null}
             {recentSessions.map((s) => {
               const href = sageChatHref(s.id);
               const isActive = pathname === href;

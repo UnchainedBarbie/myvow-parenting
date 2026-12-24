@@ -24,7 +24,7 @@ export function SageBreakControl() {
           <span>
             Break active until{" "}
             {new Date(endsAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-            . Incoming messages are still received. Approved messages waiting to send stay held until you confirm them.
+            . Incoming messages are still received. New co-parent chats stay quiet until you choose to view them. Approved messages waiting to send stay held until you confirm them.
           </span>
           <button
             type="button"

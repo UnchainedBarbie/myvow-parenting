@@ -362,6 +362,7 @@ async function ensureIncomingNotice(
     emailNotice?: boolean;
     reviewNotice?: boolean;
     reviewSummary?: string | null;
+    now?: Date;
   }
 ): Promise<{ notified: boolean; created: boolean }> {
   const pattern = messageRefPattern(input.messageId);
@@ -390,6 +391,7 @@ async function ensureIncomingNotice(
           userId: input.recipientUserId,
           urgent: potentiallyUrgent,
           messageText,
+          now: input.now,
         });
     const noticeRow: Record<string, unknown> = {
       case_id: input.caseId,
@@ -482,6 +484,7 @@ export async function announceIncomingMessage(
     /** Civil Communicator rejection or revision notices use the review preference. */
     reviewNotice?: boolean;
     reviewSummary?: string | null;
+    now?: Date;
   }
 ): Promise<AnnounceResult> {
   const notice = await ensureIncomingNotice(admin, input);

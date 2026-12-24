@@ -19,6 +19,7 @@ import {
 } from "@/lib/expenses-tab";
 import { linkUnassignedParentMessages } from "@/lib/messages/deliver-parent-message";
 import { presentMessageForViewer } from "@/lib/messages/parent-message-visibility";
+import { loadBreakHold, messageIsHeld } from "@/lib/communication/break-presentation";
 type TodayEvent = {
   id: string;
   title: string;
@@ -86,7 +87,11 @@ function getGreetingLabel(name: string | null, timezone: string) {
   return `${prefix}${name ? `, ${name.split(" ")[0]}` : ""}`;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: { include_held?: string };
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -342,6 +347,7 @@ export default async function DashboardPage() {
     read_at: string | null;
     created_at: string;
   }[];
+  const breakHold = await loadBreakHold(admin, user.id);
 
   // Communication status: conversations awaiting response (last message incoming & unread)
   const lastMessageByConversation: Record<
@@ -356,6 +362,7 @@ export default async function DashboardPage() {
     if (!m.conversation_id) continue;
     const view = presentMessageForViewer(m, user.id);
     if (!view.show) continue;
+    if (searchParams?.include_held !== "1" && messageIsHeld(breakHold, m.id)) continue;
     const prev = lastMessageByConversation[m.conversation_id];
     if (!prev || new Date(m.created_at) > new Date(prev.created_at)) {
       lastMessageByConversation[m.conversation_id] = {

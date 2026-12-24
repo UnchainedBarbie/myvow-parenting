@@ -13,6 +13,7 @@ import {
   SettingsSubsection,
   SettingsSubsectionStack,
 } from "@/components/settings/settings-ui";
+import { communicationHoursWindowLabel } from "@/lib/communication/hours";
 import { URGENT_DISCLAIMER } from "@/lib/communication/urgent";
 import { COOL_OFF_HOUR_OPTIONS, SCHEDULED_SEND_TIMING_NOTE, sendingDelayLabel } from "@/lib/communication/sending-delay";
 
@@ -27,6 +28,7 @@ type HeldSend = {
   id: string;
   scheduled_for: string;
   status: string;
+  hold_reason?: string | null;
   last_error?: string | null;
 };
 
@@ -122,6 +124,12 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
               }
             />
           ) : null}
+          {prefs?.delivery_window_enabled &&
+          communicationHoursWindowLabel(prefs.delivery_start_time, prefs.delivery_end_time) ? (
+            <p className={SETTINGS_SUPPORTING}>
+              {communicationHoursWindowLabel(prefs.delivery_start_time, prefs.delivery_end_time)}
+            </p>
+          ) : null}
           <p className={SETTINGS_SUPPORTING}>{URGENT_DISCLAIMER}</p>
         </div>
       </SettingsSubsection>
@@ -155,9 +163,11 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
               {heldSends.map((send) => (
                 <div key={send.id} className="flex flex-wrap items-center justify-between gap-2">
                   <p className={SETTINGS_SUPPORTING}>
-                    {send.status === "held"
-                      ? "Held because of a break. This will not send unless you confirm it."
-                      : `Scheduled for ${new Date(send.scheduled_for).toLocaleString()}`}
+                    {send.hold_reason === "recipient_changed"
+                      ? "The recipient address changed. Review and approve this message again before it can send."
+                      : send.status === "held"
+                        ? "Held because of a break. This will not send unless you confirm it."
+                        : `Scheduled for ${new Date(send.scheduled_for).toLocaleString()}`}
                   </p>
                   {send.status === "scheduled" || send.status === "held" ? (
                     <SettingsActionButton
@@ -180,7 +190,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                   ) : null}
                 </div>
               ))}
-              {heldSends.some((send) => send.status === "held") && !coolOffActive ? (
+              {heldSends.some((send) => send.status === "held" && send.hold_reason !== "recipient_changed") && !coolOffActive ? (
                 <SettingsActionButton
                   type="button"
                   disabled={confirmingHeld}

@@ -4,6 +4,8 @@ import { loadActiveCoolOff, SCHEDULED_SEND_HELD_FOR_BREAK } from "@/lib/communic
 import { ordinarySendBlocked } from "@/lib/communication/send-restrictions";
 import { deliverParentMessage, reconcileSavedTransmission } from "@/lib/messages/deliver-parent-message";
 import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
+import { activeCoparentMember, loadCaseParentMembers } from "@/lib/cases/coparent-identity";
+import { currentOrdinaryCoparentEmail } from "@/lib/cases/coparent-email";
 import { loadCommunicationPlatform, loadPreferredOutboundChannel } from "@/lib/communication/preferences";
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { resolveSendingChannel } from "@/lib/messages/reply-recipient";
@@ -260,6 +262,49 @@ export async function holdScheduledSendsForBreak(admin: Admin, userId: string): 
   return ((data ?? []) as unknown[]).length;
 }
 
+export const SCHEDULED_SEND_HELD_FOR_RECIPIENT =
+  "The outgoing recipient address changed. Review and approve this message again before it can send.";
+
+export async function holdScheduledSendsForRecipientChange(
+  admin: Admin,
+  input: { userId: string; caseId: string; previousEmail: string | null; nextEmail: string | null }
+): Promise<number> {
+  const { data } = await admin
+    .from("scheduled_outgoing_sends")
+    .select("id, recipient_email, communication_platform, status")
+    .eq("user_id", input.userId)
+    .eq("case_id", input.caseId)
+    .in("status", ["scheduled", "held"]);
+  const previous = (input.previousEmail ?? "").trim().toLowerCase();
+  const next = (input.nextEmail ?? "").trim().toLowerCase();
+  const affected = ((data ?? []) as {
+    id?: string;
+    recipient_email?: string | null;
+    communication_platform?: string | null;
+  }[])
+    .filter((row) => {
+      const recipient = (row.recipient_email ?? "").trim().toLowerCase();
+      const platform = (row.communication_platform ?? "").trim();
+      if (previous && recipient === previous) return true;
+      return platform !== "civil_communicator" && recipient !== next;
+    })
+    .map((row) => (row.id ?? "").trim())
+    .filter(Boolean);
+  if (affected.length === 0) return 0;
+  const updated = await admin
+    .from("scheduled_outgoing_sends")
+    .update({
+      status: "held",
+      hold_reason: "recipient_changed",
+      last_error: SCHEDULED_SEND_HELD_FOR_RECIPIENT,
+      updated_at: new Date().toISOString(),
+    })
+    .in("id", affected)
+    .in("status", ["scheduled", "held"])
+    .select("id");
+  return ((updated.data ?? []) as unknown[]).length;
+}
+
 export async function confirmHeldScheduledSends(admin: Admin, userId: string): Promise<number> {
   const coolOff = await loadActiveCoolOff(admin, userId);
   if (coolOff) return 0;
@@ -274,6 +319,7 @@ export async function confirmHeldScheduledSends(admin: Admin, userId: string): P
     })
     .eq("user_id", userId)
     .eq("status", "held")
+    .not("hold_reason", "eq", "recipient_changed")
     .select("id");
   return ((data ?? []) as unknown[]).length;
 }
@@ -372,6 +418,15 @@ export async function revalidateScheduledSend(
     row.communication_platform !== platform.platform
   ) {
     return "The communication platform changed after approval. Review and approve the message again.";
+  }
+  if (platform.platform !== "civil_communicator") {
+    const members = await loadCaseParentMembers(admin as never, row.case_id);
+    const coparent = activeCoparentMember(members, row.user_id);
+    const current = coparent?.id
+      ? await currentOrdinaryCoparentEmail(admin as never, row.case_id, coparent.id, coparent.external_email)
+      : null;
+    const recipient = (row.recipient_email ?? "").trim().toLowerCase();
+    if (!current || recipient !== current) return SCHEDULED_SEND_HELD_FOR_RECIPIENT;
   }
   const channel = await resolveSendingChannel(admin as never, { userId: row.user_id, caseId: row.case_id });
   if ("error" in channel) {

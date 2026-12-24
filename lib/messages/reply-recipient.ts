@@ -18,6 +18,7 @@ import {
   presentCoparentIdentity,
 } from "@/lib/cases/coparent-identity";
 import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
+import { currentOrdinaryCoparentEmail } from "@/lib/cases/coparent-email";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -83,6 +84,11 @@ export async function resolveReplyRecipient(
       name: coparent?.displayName || "Your co-parent",
     };
   }
+  const members = await loadCaseParentMembers(admin, input.caseId);
+  const coparent = activeCoparentMember(members, input.senderId);
+  const ordinaryEmail = coparent?.id
+    ? await currentOrdinaryCoparentEmail(admin, input.caseId, coparent.id, coparent.external_email)
+    : null;
   const directory = await parentDirectory(admin, input.caseId, input.senderId);
   let conversationEmail = (input.proposalEmail ?? "").trim() || null;
   const conversationId = (input.conversationId ?? "").trim();
@@ -100,7 +106,16 @@ export async function resolveReplyRecipient(
     recipientEmails: [conversationEmail, input.proposalEmail],
     parents: directory.parents,
   });
-  if (!receiver.ok) return { error: receiver.error };
+  const conversationNeedle = (conversationEmail ?? "").trim().toLowerCase();
+  const currentNeedle = (ordinaryEmail ?? "").trim().toLowerCase();
+  if (!receiver.ok) {
+    if (receiver.reason !== "no_other_parent") return { error: receiver.error };
+    if (conversationNeedle && currentNeedle && conversationNeedle !== currentNeedle) {
+      return { error: "This conversation uses a different recipient address." };
+    }
+    if (!ordinaryEmail) return { error: receiver.error };
+    return { email: ordinaryEmail, name: coparent?.display_name || "Your co-parent" };
+  }
   const parent = directory.parents.find((row) => row.userId === receiver.userId) ?? null;
   const sender = directory.parents.find((row) => row.userId === input.senderId) ?? null;
   const email = receivingAddress({

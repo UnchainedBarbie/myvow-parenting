@@ -17,6 +17,7 @@ import {
 import { dismissStaleIntakeProposals } from "@/lib/sage/apply-intake-correction";
 import { prepareOutgoingProposals } from "@/lib/messages/reply-recipient";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { loadBreakHold, messageIsHeld, wantsHeldCommunications } from "@/lib/communication/break-presentation";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ type ItemRow = OpenItemSource & {
  * Pending proposals for the signed-in parent. Rows are limited to sage_items
  * with visible_to = this user, which is the same boundary as Sage chat.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
     const {
@@ -90,7 +91,15 @@ export async function GET() {
     });
     const sentReplies = await sentReplyLinks(admin, caseId, items);
     await reconcileStoredPlans(admin, user.id, caseId, items, sentReplies);
-    const drafts = deriveOpenItems(items);
+    const includeHeld = wantsHeldCommunications(request.nextUrl.searchParams.get("include_held"));
+    const hold = includeHeld ? null : await loadBreakHold(admin, user.id);
+    const visibleItems = hold
+      ? items.filter((row) => {
+          if ((row.source_type ?? "").trim().toLowerCase() !== "message") return true;
+          return !messageIsHeld(hold, row.source_id);
+        })
+      : items;
+    const drafts = deriveOpenItems(visibleItems);
     const needed = new Set(drafts.map((draft) => draft.sageItemId));
     const relevant = items.filter((row) => needed.has(row.id));
 

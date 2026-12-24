@@ -135,6 +135,9 @@ export function CommunicationChannels() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [pendingPlatform, setPendingPlatform] = useState<CommunicationPlatform | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [editingCoparentEmail, setEditingCoparentEmail] = useState(false);
+  const [coparentEmailDraft, setCoparentEmailDraft] = useState("");
+  const [pendingCoparentEmail, setPendingCoparentEmail] = useState<string | null | undefined>(undefined);
 
   const load = useCallback(async () => {
     try {
@@ -318,6 +321,8 @@ export function CommunicationChannels() {
     }
   }
 
+  const senderEmailReady = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail.trim().toLowerCase());
+
   async function addSender() {
     const email = senderEmail.trim();
     if (!email) return;
@@ -347,6 +352,37 @@ export function CommunicationChannels() {
       return;
     }
     await load();
+  }
+
+  function beginCoparentEmailEdit() {
+    setCoparentEmailDraft(coparentEmail);
+    setEditingCoparentEmail(true);
+  }
+
+  async function saveCoparentEmail(nextEmail: string | null) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/communication-channels/coparent-email", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: nextEmail, confirm: true }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showErrorToast(body.error ?? "The co-parent email could not be saved.");
+        return;
+      }
+      showSuccessToast(
+        nextEmail
+          ? "Co-parent email saved. No invitation was sent."
+          : "Co-parent email removed. No invitation was sent."
+      );
+      setEditingCoparentEmail(false);
+      setPendingCoparentEmail(undefined);
+      await load();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function inviteCoparent() {
@@ -533,7 +569,56 @@ export function CommunicationChannels() {
                         ) : null
                       }
                     />
-                    <Field label="Co-parent email" value={coparentEmail} />
+                    {editingCoparentEmail ? (
+                      <SettingsRow
+                        label="Co-parent email"
+                        value={
+                          <div className="w-full space-y-2">
+                            <SettingsInput
+                              type="email"
+                              value={coparentEmailDraft}
+                              onChange={(event) => setCoparentEmailDraft(event.target.value)}
+                              placeholder="Enter co-parent email address"
+                              aria-label="Co-parent email address"
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <SettingsActionButton
+                                type="button"
+                                variant="primary"
+                                disabled={busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(coparentEmailDraft.trim())}
+                                onClick={() => setPendingCoparentEmail(coparentEmailDraft.trim())}
+                              >
+                                Save
+                              </SettingsActionButton>
+                              {coparentEmail ? (
+                                <SettingsActionButton
+                                  type="button"
+                                  variant="danger"
+                                  disabled={busy}
+                                  onClick={() => setPendingCoparentEmail(null)}
+                                >
+                                  Remove
+                                </SettingsActionButton>
+                              ) : null}
+                              <SettingsActionButton
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setEditingCoparentEmail(false)}
+                              >
+                                Cancel
+                              </SettingsActionButton>
+                            </div>
+                          </div>
+                        }
+                      />
+                    ) : (
+                      <SettingsEditableRow
+                        label="Co-parent email"
+                        value={visibleFieldValue(coparentEmail)}
+                        actionLabel={coparentEmail ? "Edit" : "Add"}
+                        onAction={beginCoparentEmailEdit}
+                      />
+                    )}
                     {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -669,14 +754,23 @@ export function CommunicationChannels() {
                       </li>
                     ))}
                   </ul>
-                  <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="flex items-center gap-2">
                     <SettingsInput
+                      type="email"
                       value={senderEmail}
                       onChange={(event) => setSenderEmail(event.target.value)}
-                      placeholder="Add a confirmed sender"
+                      placeholder="Enter sender email address"
+                      className="min-w-0 flex-1"
+                      aria-label="Sender email address"
                     />
-                    <SettingsActionButton type="button" onClick={() => void addSender()}>
-                      Add Sender
+                    <SettingsActionButton
+                      type="button"
+                      variant="primary"
+                      className="h-9 shrink-0 whitespace-nowrap"
+                      disabled={!senderEmailReady}
+                      onClick={() => void addSender()}
+                    >
+                      + Add
                     </SettingsActionButton>
                   </div>
                 </ChannelSection>
@@ -702,6 +796,34 @@ export function CommunicationChannels() {
                 onClick={() => void disconnect()}
               >
                 Disconnect Gmail
+              </SettingsActionButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingCoparentEmail !== undefined ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setPendingCoparentEmail(undefined); }}>
+          <div className="w-full max-w-md space-y-3 rounded-card border border-border bg-background p-4 shadow-card">
+            <h2 className="font-heading text-[16px] font-semibold text-[#2D3436]">
+              {pendingCoparentEmail ? "Change the outgoing email address?" : "Remove the co-parent email?"}
+            </h2>
+            <p className="text-sm text-[#5C6568]">
+              {pendingCoparentEmail
+                ? `Ordinary email will use ${pendingCoparentEmail}. This does not invite anyone, replace the co-parent, or change historical messages. Approved messages waiting for the previous address will be held until you review and approve them again.`
+                : "Ordinary email will no longer have a co-parent address. This does not replace the co-parent or change historical messages. Approved messages waiting for the removed address will be held until you review and approve them again."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <SettingsActionButton type="button" onClick={() => setPendingCoparentEmail(undefined)} disabled={busy}>
+                Cancel
+              </SettingsActionButton>
+              <SettingsActionButton
+                type="button"
+                variant="primary"
+                disabled={busy}
+                onClick={() => void saveCoparentEmail(pendingCoparentEmail)}
+              >
+                {pendingCoparentEmail ? "Save address" : "Remove address"}
               </SettingsActionButton>
             </div>
           </div>

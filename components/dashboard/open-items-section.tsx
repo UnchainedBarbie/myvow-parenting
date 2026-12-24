@@ -65,7 +65,12 @@ function useOpenItemsState(): OpenItemsState {
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
     try {
-      const res = await fetch("/api/open-items", { cache: "no-store" });
+      const held =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("include_held") === "1"
+          ? "?include_held=1"
+          : "";
+      const res = await fetch(`/api/open-items${held}`, { cache: "no-store" });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         count?: number;

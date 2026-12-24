@@ -4,7 +4,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { openNativeTimePicker, type TimePickerTarget } from "@/components/ui/time-input";
+import {
+  TIME_MINUTES,
+  composeTimeValue,
+  formatTimeInputDisplay,
+  normalizeTimeInputValue,
+  openNativeTimePicker,
+  twelveHourParts,
+  type TimePickerTarget,
+} from "@/components/ui/time-input";
 
 function target(showPicker?: () => void): TimePickerTarget {
   return {
@@ -35,12 +43,38 @@ assert.equal(
   "failed"
 );
 
+assert.equal(TIME_MINUTES.length, 60);
+assert.equal(TIME_MINUTES[0], "00");
+assert.equal(TIME_MINUTES[59], "59");
+assert.equal(TIME_MINUTES.every((minute) => /^\d{2}$/.test(minute)), true);
+assert.equal(TIME_MINUTES.includes("00"), true);
+
+assert.equal(normalizeTimeInputValue("16:00"), "16:00");
+assert.equal(normalizeTimeInputValue("16:00:00"), "16:00");
+assert.equal(normalizeTimeInputValue("16:00:00.000"), "16:00");
+assert.deepEqual(twelveHourParts("16:00"), { hour: "04", minute: "00", period: "PM" });
+assert.deepEqual(twelveHourParts("16:00:00"), { hour: "04", minute: "00", period: "PM" });
+assert.equal(composeTimeValue("04", "00", "PM"), "16:00");
+assert.equal(composeTimeValue("04", "00", "AM"), "04:00");
+assert.equal(composeTimeValue("12", "00", "AM"), "00:00");
+assert.equal(composeTimeValue("12", "00", "PM"), "12:00");
+assert.equal(formatTimeInputDisplay("16:00"), "04:00 PM");
+assert.equal(formatTimeInputDisplay("16:00:00"), "04:00 PM");
+
+const saved = composeTimeValue("04", "00", "PM");
+const restored = formatTimeInputDisplay(normalizeTimeInputValue(`${saved}:00`));
+assert.equal(saved, "16:00");
+assert.equal(restored, "04:00 PM");
+
 const component = readFileSync(resolve("components/ui/time-input.tsx"), "utf8");
-assert.match(component, /type="time"/);
+assert.match(component, /TIME_MINUTES/);
+assert.match(component, /padStart\(2, "0"\)/);
 assert.match(component, /cursor-pointer/);
 assert.match(component, /min-w-\[9\.25rem\]/);
-assert.match(component, /openNativeTimePicker/);
-assert.doesNotMatch(component, /preventDefault/);
+assert.match(component, /AM/);
+assert.match(component, /PM/);
+assert.match(component, /aria-label="Choose time"/);
+assert.match(component, /label="Minute"/);
 
 for (const file of [
   "components/settings/communication-preferences.tsx",
@@ -58,5 +92,9 @@ assert.match(preferences, /saveUserSetting\("delivery_start_time"/);
 assert.match(preferences, /saveUserSetting\("delivery_end_time"/);
 assert.match(preferences, /prefs\.delivery_start_time \?\? ""/);
 assert.match(preferences, /prefs\.delivery_end_time \?\? ""/);
+
+const hours = readFileSync(resolve("lib/communication/hours.ts"), "utf8");
+assert.match(hours, /America\/Denver/);
+assert.match(hours, /timeZone/);
 
 console.log("time input tests passed");

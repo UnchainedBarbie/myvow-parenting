@@ -45,6 +45,7 @@ import { waitUntil } from "@vercel/functions";
 import { closeStaleMessageSelections } from "@/lib/sage/chat-control";
 import { reopenOwnQuestions, resolveOwnQuestions } from "@/lib/sage/clarification-lifecycle";
 import { AMBIGUOUS_CASE_MESSAGE, resolveActiveCase } from "@/lib/cases/resolve-active-case";
+import { loadBreakHold, messageIsHeld, wantsHeldCommunications } from "@/lib/communication/break-presentation";
 
 /**
  * A proposal that finishes (saved, sent) or is dismissed resolves the parent questions asked for it.
@@ -395,7 +396,16 @@ export async function GET(req: NextRequest) {
         plan: record.plan ? { ...record.plan, proposals: nextProposals } : record.plan,
       });
     }
-    return NextResponse.json(filled);
+    const includeHeld = wantsHeldCommunications(req.nextUrl.searchParams.get("include_held"));
+    if (includeHeld) return NextResponse.json(filled);
+    const hold = await loadBreakHold(admin, user.id);
+    return NextResponse.json(
+      filled.filter((item) => {
+        const record = item as { source_type?: string | null; source_id?: string | null };
+        if ((record.source_type ?? "").trim().toLowerCase() !== "message") return true;
+        return !messageIsHeld(hold, record.source_id);
+      })
+    );
   } catch (e) {
     console.error("[sage-inbox/GET] Unhandled error:", e);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

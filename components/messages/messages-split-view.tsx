@@ -32,6 +32,7 @@ import { latestThreadPreview } from "@/lib/messages/thread-preview";
 import { sageChatHref } from "@/lib/sage-sessions-client";
 import { assignedChildIds, conversationRowChildLabel } from "@/lib/messages/conversation-child-ids";
 import { ChildMultiSelect } from "@/components/documents/child-multi-select";
+import { BreakPresentationBar, useBreakPresentation } from "@/components/communication/break-presentation-bar";
 
 type ChildSummary = { id: string; first_name: string };
 
@@ -153,6 +154,9 @@ export function MessagesSplitView({
   const [pauseCardDismissed, setPauseCardDismissed] = useState(false);
   const [showCoolOffModal, setShowCoolOffModal] = useState(false);
   const [coolOffHours, setCoolOffHours] = useState("2");
+  const breakView = useBreakPresentation();
+  const includeHeldRef = useRef(false);
+  includeHeldRef.current = breakView.includeHeld;
   const [startingCoolOff, setStartingCoolOff] = useState(false);
 
   const [showEventModal, setShowEventModal] = useState(false);
@@ -209,7 +213,8 @@ export function MessagesSplitView({
   async function loadConversations() {
     setLoadingConversations(true);
     try {
-      const res = await fetch("/api/messages/conversations");
+      const held = includeHeldRef.current ? "?include_held=1" : "";
+      const res = await fetch(`/api/messages/conversations${held}`);
       const data = await res.json().catch(() => ({}));
       const list = (data.conversations ?? []) as ConversationSummary[];
       // eslint-disable-next-line no-console
@@ -296,7 +301,7 @@ export function MessagesSplitView({
 
   useEffect(() => {
     void loadConversations();
-  }, []);
+  }, [breakView.includeHeld, breakView.active]);
 
   useEffect(() => {
     if (searchParams.get("cooloff") === "1") {
@@ -1131,7 +1136,10 @@ export function MessagesSplitView({
             ) : (
               filteredConversations.map((c) => {
                 const isActive = c.id === selectedId;
-                const livePreview = c.id === threadConversationId ? latestThreadPreview(messages) : null;
+                const livePreview =
+                  c.id === threadConversationId && (!breakView.active || breakView.includeHeld || c.id === selectedId)
+                    ? latestThreadPreview(messages)
+                    : null;
                 const preview = (
                   livePreview && messages.length > 0
                     ? livePreview.preview
@@ -1523,6 +1531,13 @@ export function MessagesSplitView({
                   minute: "2-digit",
                 })}
                 . Incoming messages are still received and available here.
+                <div className="mt-1">
+                  <BreakPresentationBar
+                    endsAt={breakView.endsAt ?? coolOffActive.ends_at}
+                    includeHeld={breakView.includeHeld}
+                    onToggleHeld={breakView.setIncludeHeld}
+                  />
+                </div>
               </div>
             )}
 

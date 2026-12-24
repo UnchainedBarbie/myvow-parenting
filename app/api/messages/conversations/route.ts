@@ -6,6 +6,11 @@ import { latestThreadPreview } from "@/lib/messages/thread-preview";
 import { assignedChildIds } from "@/lib/messages/conversation-child-ids";
 import { ALLOWED_TOPICS } from "@/lib/messages/conversation-topics";
 import { isMissingRelation, isRecordCategoryId } from "@/lib/record/record-categories";
+import {
+  loadBreakHold,
+  quietHeldConversation,
+  wantsHeldCommunications,
+} from "@/lib/communication/break-presentation";
 
 type ConversationRow = {
   id: string;
@@ -32,7 +37,7 @@ type MessageRow = {
   is_emergency?: boolean | null;
 };
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
   const {
@@ -275,8 +280,16 @@ export async function GET() {
       };
     });
 
+    const includeHeld = wantsHeldCommunications(request.nextUrl.searchParams.get("include_held"));
+    const hold = includeHeld ? null : await loadBreakHold(admin, user.id);
+    const presented = hold
+      ? summaries.map((summary) =>
+          quietHeldConversation(summary, hold, byConversation[summary.id] ?? [], latestThreadPreview)
+        )
+      : summaries;
+
     // Pinned first, then by updated_at desc
-    summaries.sort((a, b) => {
+    presented.sort((a, b) => {
       const aPinned = (a as { pinned_by_me?: boolean }).pinned_by_me ?? false;
       const bPinned = (b as { pinned_by_me?: boolean }).pinned_by_me ?? false;
       if (aPinned && !bPinned) return -1;
@@ -284,7 +297,7 @@ export async function GET() {
       return (b.updated_at || "").localeCompare(a.updated_at || "");
     });
 
-    return NextResponse.json({ conversations: summaries });
+    return NextResponse.json({ conversations: presented });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Failed to load conversations" },

@@ -125,3 +125,31 @@ export function communicationHoursFromSettings(
     timeZone: normalizeTimeZone(timeZone),
   };
 }
+
+export function formatCommunicationClock(value: string | null | undefined): string {
+  const minutes = parseClockMinutes(value);
+  if (minutes == null) return "";
+  const hour24 = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const hour12 = hour24 % 12 || 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${hour24 < 12 ? "AM" : "PM"}`;
+}
+
+/** Visible summary of the hours that actually control routine notices. */
+export function communicationHoursWindowLabel(
+  start: string | null | undefined,
+  end: string | null | undefined
+): string | null {
+  const startMinutes = parseClockMinutes(start);
+  const endMinutes = parseClockMinutes(end);
+  const startLabel = formatCommunicationClock(start);
+  const endLabel = formatCommunicationClock(end);
+  if (startMinutes == null || endMinutes == null || !startLabel || !endLabel) return null;
+  if (startMinutes === endMinutes) {
+    return "The start and end times are the same, so routine notices are allowed at any hour.";
+  }
+  if (endMinutes > startMinutes) {
+    return `Routine notices are allowed from ${startLabel} to ${endLabel}.`;
+  }
+  return `Routine notices are allowed from ${startLabel} until ${endLabel} the next day. Times before ${endLabel} are still inside this window.`;
+}

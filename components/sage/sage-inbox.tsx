@@ -37,6 +37,7 @@ import {
 import { SageAgreeFormModal } from "@/components/sage/sage-agree-form-modal";
 import type { SageItem, SageProposal } from "@/components/sage/proposal-types";
 import { SageBreakControl } from "@/components/sage/sage-break-control";
+import { BreakPresentationBar, useBreakPresentation } from "@/components/communication/break-presentation-bar";
 import {
   AddEventForm,
   type AddEventFormInitialValues,
@@ -160,6 +161,7 @@ export function SageInbox({
   const [selected, setSelected] = useState<Record<string, number[]>>({});
   const [dates, setDates] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const breakView = useBreakPresentation();
   const [calendarAgree, setCalendarAgree] = useState<CalendarAgreeTarget | null>(
     null
   );
@@ -195,7 +197,8 @@ export function SageInbox({
   ) {
     setLoading(true);
     try {
-      const res = await fetch(`/api/sage-inbox?status=${encodeURIComponent(status)}`);
+      const held = breakView.includeHeld ? "&include_held=1" : "";
+      const res = await fetch(`/api/sage-inbox?status=${encodeURIComponent(status)}${held}`);
       if (!res.ok) return;
       const data = (await res.json()) as SageItem[];
       setItems(Array.isArray(data) ? data : []);
@@ -209,7 +212,7 @@ export function SageInbox({
   useEffect(() => {
     fetchInbox(statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch when status filter changes
-  }, [statusFilter]);
+  }, [statusFilter, breakView.includeHeld, breakView.active]);
 
   const visibleItems = useMemo(() => {
     if (!search.trim()) return items;
@@ -582,6 +585,11 @@ export function SageInbox({
     <Card className="shadow-card border-border rounded-card">
       <CardContent className="px-4 pt-4 pb-4 space-y-4">
         <SageBreakControl />
+        <BreakPresentationBar
+          endsAt={breakView.endsAt}
+          includeHeld={breakView.includeHeld}
+          onToggleHeld={breakView.setIncludeHeld}
+        />
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full max-w-md min-w-0 sm:w-64 md:w-72">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#B0A899]" />

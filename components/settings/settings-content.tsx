@@ -379,19 +379,21 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
         </SettingsTabPanel>
 
         <SettingsTabPanel hidden={tab !== "communication"} title="Communication" description="Channels and private communication preferences">
-          <SettingsTabs
-            tabs={[
-              { id: "channels", label: "Channels" },
-              { id: "preferences", label: "Preferences" },
-            ]}
-            value={communicationSection}
-            onChange={(section) => replaceQuery("communication", section)}
-          />
-          <div className={communicationSection === "channels" ? "space-y-4" : "hidden"} hidden={communicationSection !== "channels"}>
-            <CommunicationChannels />
-          </div>
-          <div className={communicationSection === "preferences" ? "" : "hidden"} hidden={communicationSection !== "preferences"}>
-            <CommunicationPreferences showCommunication={showCommunication} />
+          <div>
+            <SettingsTabs
+              tabs={[
+                { id: "channels", label: "Channels" },
+                { id: "preferences", label: "Preferences" },
+              ]}
+              value={communicationSection}
+              onChange={(section) => replaceQuery("communication", section)}
+            />
+            <div className={communicationSection === "channels" ? "mt-6" : "hidden"} hidden={communicationSection !== "channels"}>
+              <CommunicationChannels />
+            </div>
+            <div className={communicationSection === "preferences" ? "mt-6" : "hidden"} hidden={communicationSection !== "preferences"}>
+              <CommunicationPreferences showCommunication={showCommunication} />
+            </div>
           </div>
         </SettingsTabPanel>
 

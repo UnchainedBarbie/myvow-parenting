@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { FileText, Image, Trash2, Camera } from "lucide-react";
+import { TimeInput } from "@/components/ui/time-input";
 import { showSuccessToast } from "@/components/ui/toaster";
 import { effectiveNotifyCoparent, sharedWithCoparent } from "@/lib/calendar/coparent-notice";
 
@@ -745,15 +746,14 @@ export function AddEventForm({
                 <Label htmlFor="start_time" className="text-xs font-medium">
                   Start time
                 </Label>
-                <input
+                <TimeInput
                   id="start_time"
-                  type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
                   required={!allDay}
                   className={cn(
-                    "flex h-8 w-full min-w-[120px] rounded-card border border-input bg-background px-2 py-1 text-xs",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    "h-8 w-full min-w-[8.5rem] rounded-card border-input bg-background px-2 py-1 text-xs",
+                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   )}
                 />
               </div>
@@ -761,14 +761,13 @@ export function AddEventForm({
                 <Label htmlFor="end_time" className="text-xs font-medium">
                   End time
                 </Label>
-                <input
+                <TimeInput
                   id="end_time"
-                  type="time"
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
                   className={cn(
-                    "flex h-8 w-full min-w-[120px] rounded-card border border-input bg-background px-2 py-1 text-xs",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    "h-8 w-full min-w-[8.5rem] rounded-card border-input bg-background px-2 py-1 text-xs",
+                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   )}
                 />
               </div>

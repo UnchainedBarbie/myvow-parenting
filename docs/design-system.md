@@ -84,7 +84,8 @@ Defined in `components/settings/settings-ui.tsx`:
 - `SettingsEditableRow` — label/value row with an Edit or Manage action
 - `SettingsStatus` — status indicator
 - `SettingsActionButton` — contextual action button
-- `SettingsTabs` — secondary Settings tabs, such as Communication Channels and Preferences
+- `SettingsTabs` — primary horizontal Settings tabs, such as Communication Channels and Preferences
+- `SettingsSegmentedControl` — subtle secondary selector, such as MyVow, Email, and Civil Communicator
 - `FamilyMemberRow` — avatar, name, supporting description, and Manage
 - `SettingsField`, `SettingsInput`, `SettingsSelect`, `SettingsCheckbox` — form fields
 - `SettingsDivider` — section divider
@@ -105,6 +106,6 @@ Primary tabs appear in this order:
 6. Notifications
 7. Subscription
 
-Communication uses secondary tabs for Channels and Preferences. Preferences are organized into Receiving communications, Sending communications, and Taking a break. Sage holds private parenting relationship, personal goals, and personal coaching preferences. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Account includes personal information, security, and account management as separate subsections. Privacy explanations appear as supporting text on My Vow, Sage, Communication Preferences, and Reports. Older Privacy & Security links open Account. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
+Communication uses primary horizontal tabs for Channels and Preferences. Channels then uses a segmented control for MyVow, Email, and Civil Communicator, with about 24px of space above and below that selector. The selected channel tab identifies the channel, so the content starts with the connection description and status rather than a repeated channel heading. Preferences are organized into Receiving communications, Sending communications, and Taking a break. Sage holds private parenting relationship, personal goals, and personal coaching preferences. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Account includes personal information, security, and account management as separate subsections. Privacy explanations appear as supporting text on My Vow, Sage, Communication Preferences, and Reports. Older Privacy & Security links open Account. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
 
 Tabs with more than one distinct function, including Account, Family, Communication Preferences, Sage, and Notifications, use the same subsection headings, sage-green icons, dividers, and spacing.

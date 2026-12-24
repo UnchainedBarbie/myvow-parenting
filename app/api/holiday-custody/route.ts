@@ -29,9 +29,13 @@ export async function GET(request: NextRequest) {
     const yearParam = searchParams.get("year");
     const yearFilter = yearParam != null && yearParam !== "" ? parseInt(yearParam, 10) : null;
 
+    const fullSelect =
+      "id, holiday_name, start_date, end_date, custodial_parent, year, odd_year_parent, even_year_parent, notes, is_relative";
+    const fallbackSelect = "id, holiday_name, start_date, end_date, custodial_parent, year";
+
     let query = admin
       .from("holiday_custody")
-      .select("id, holiday_name, start_date, end_date, custodial_parent, year, odd_year_parent, even_year_parent, notes, is_relative")
+      .select(fullSelect)
       .eq("case_id", caseId)
       .is("deleted_at", null)
       .order("year", { ascending: true })
@@ -41,7 +45,22 @@ export async function GET(request: NextRequest) {
       query = query.eq("year", yearFilter);
     }
 
-    const { data: rows, error } = await query;
+    let { data: rows, error } = await query;
+    if (error && /odd_year_parent|even_year_parent|notes|is_relative/.test(error.message)) {
+      let fallback = admin
+        .from("holiday_custody")
+        .select(fallbackSelect)
+        .eq("case_id", caseId)
+        .is("deleted_at", null)
+        .order("year", { ascending: true })
+        .order("start_date", { ascending: true });
+      if (yearFilter != null && !Number.isNaN(yearFilter)) {
+        fallback = fallback.eq("year", yearFilter);
+      }
+      const retry = await fallback;
+      rows = (retry.data ?? null) as typeof rows;
+      error = retry.error;
+    }
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json(rows ?? []);

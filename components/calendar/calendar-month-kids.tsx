@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TimeInput } from "@/components/ui/time-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showSuccessToast } from "@/components/ui/toaster";
@@ -578,12 +579,11 @@ export function CalendarMonthKids({
               </div>
               <div>
                 <Label htmlFor="request-time" className="text-xs font-medium">What time? (optional)</Label>
-                <Input
+                <TimeInput
                   id="request-time"
-                  type="time"
                   value={requestTime}
                   onChange={(e) => setRequestTime(e.target.value)}
-                  className="mt-1 h-9 text-sm"
+                  className="mt-1 h-9 w-full text-sm"
                 />
               </div>
               <div>

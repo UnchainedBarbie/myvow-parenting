@@ -10,9 +10,9 @@ import {
   SettingsEditableRow,
   SettingsInput,
   SettingsRow,
+  SettingsSegmentedControl,
   SettingsStatus,
   SettingsSubsection,
-  SettingsTabs,
 } from "@/components/settings/settings-ui";
 import {
   CHANNEL_TABS,
@@ -75,29 +75,29 @@ function Field({
 }
 
 function ChannelOverview({
-  icon,
-  title,
   active,
   badge,
   description,
 }: {
-  icon: ReactNode;
-  title: string;
   active: boolean;
   badge?: ReactNode;
   description: string;
 }) {
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span className="text-[#5B7A52]">{icon}</span>
-        <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">{title}</h3>
-        {active ? <SettingsStatus label="Active" /> : null}
-        {badge}
-      </div>
+      {active || badge ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {active ? <SettingsStatus label="Active" /> : null}
+          {badge}
+        </div>
+      ) : null}
       <p className={SETTINGS_SUPPORTING}>{description}</p>
     </div>
   );
+}
+
+function ChannelSections({ children }: { children: ReactNode }) {
+  return <div className="[&>*+*]:mt-6 [&>*+*]:border-t [&>*+*]:border-[#E8E4DC] [&>*+*]:pt-6">{children}</div>;
 }
 
 function ChannelSection({
@@ -112,11 +112,9 @@ function ChannelSection({
   children: ReactNode;
 }) {
   return (
-    <div className="border-t border-[#E8E4DC] pt-7">
-      <SettingsSubsection title={title} description={description} icon={icon}>
-        {children}
-      </SettingsSubsection>
-    </div>
+    <SettingsSubsection title={title} description={description} icon={icon}>
+      {children}
+    </SettingsSubsection>
   );
 }
 
@@ -132,7 +130,6 @@ export function CommunicationChannels() {
   const [busy, setBusy] = useState(false);
   const [editingRegistered, setEditingRegistered] = useState(false);
   const editingRegisteredRef = useRef(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [pendingPlatform, setPendingPlatform] = useState<CommunicationPlatform | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -242,7 +239,6 @@ export function CommunicationChannels() {
       }
       showSuccessToast("Gmail disconnected.");
       setConfirmDisconnect(false);
-      setAdvancedOpen(false);
       await load();
     } finally {
       setBusy(false);
@@ -424,8 +420,9 @@ export function CommunicationChannels() {
       {!channel && !loadError ? <p className={SETTINGS_SUPPORTING}>Loading communication settings…</p> : null}
 
       {channel ? (
-        <>
-          <SettingsTabs
+        <div>
+          <SettingsSegmentedControl
+            ariaLabel="Communication channel"
             tabs={CHANNEL_TABS.map((tab) => ({
               id: tab.id,
               label: tab.label,
@@ -436,70 +433,67 @@ export function CommunicationChannels() {
             onChange={(tab) => {
               setSelectedTab(tab);
               setInviteOpen(false);
-              setAdvancedOpen(false);
               cancelRegisteredEdit();
             }}
           />
 
           {visibleTab === "myvow" ? (
-            <div>
+            <div className="mt-6 space-y-6">
               <ChannelOverview
-                icon={<MessageSquare className="h-5 w-5" />}
-                title="MyVow"
                 active={activeTab === "myvow"}
                 description="Message your co-parent directly in MyVow. Sage can help you write, and the conversation stays in your family record."
               />
 
-              <ChannelSection title="Connection" icon={Link2}>
-                <div className="space-y-2.5">
-                  <Field label="Co-parent" value={coparentName} />
-                  <Field label="Participation" value={participationLabel(identity?.participationKind, connected)} />
-                  <Field
-                    label="Connection"
-                    value={invitationLabel(family?.status)}
-                    action={
-                      <>
-                        {canInvite && family?.status !== "invited" ? (
-                          <SettingsActionButton type="button" onClick={() => setInviteOpen((open) => !open)}>
-                            Invite Co-parent
-                          </SettingsActionButton>
-                        ) : null}
-                        {family?.status === "invited" ? (
-                          <SettingsActionButton type="button" onClick={() => void resendInvite()} disabled={busy}>
-                            Resend invitation
-                          </SettingsActionButton>
-                        ) : null}
-                      </>
-                    }
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <ActivateButton tab="myvow" />
-                </div>
-                {inviteOpen ? (
+              <ChannelSections>
+                <ChannelSection title="Connection" icon={Link2}>
                   <div className="space-y-2.5">
-                    <p className={SETTINGS_SUPPORTING}>
-                      An invitation is sent only when you choose to send it. Viewing this tab does not invite anyone.
-                    </p>
-                    <SettingsInput
-                      value={inviteEmail}
-                      onChange={(event) => setInviteEmail(event.target.value)}
-                      placeholder="Co-parent email"
+                    <Field label="Co-parent" value={coparentName} />
+                    <Field label="Participation" value={participationLabel(identity?.participationKind, connected)} />
+                    <Field
+                      label="Connection"
+                      value={invitationLabel(family?.status)}
+                      action={
+                        <>
+                          {canInvite && family?.status !== "invited" ? (
+                            <SettingsActionButton type="button" onClick={() => setInviteOpen((open) => !open)}>
+                              Invite Co-parent
+                            </SettingsActionButton>
+                          ) : null}
+                          {family?.status === "invited" ? (
+                            <SettingsActionButton type="button" onClick={() => void resendInvite()} disabled={busy}>
+                              Resend invitation
+                            </SettingsActionButton>
+                          ) : null}
+                        </>
+                      }
                     />
-                    <SettingsActionButton type="button" variant="primary" onClick={() => void inviteCoparent()} disabled={busy}>
-                      Send invitation
-                    </SettingsActionButton>
                   </div>
-                ) : null}
-              </ChannelSection>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <ActivateButton tab="myvow" />
+                  </div>
+                  {inviteOpen ? (
+                    <div className="space-y-2.5">
+                      <p className={SETTINGS_SUPPORTING}>
+                        An invitation is sent only when you choose to send it. Viewing this tab does not invite anyone.
+                      </p>
+                      <SettingsInput
+                        value={inviteEmail}
+                        onChange={(event) => setInviteEmail(event.target.value)}
+                        placeholder="Co-parent email"
+                      />
+                      <SettingsActionButton type="button" variant="primary" onClick={() => void inviteCoparent()} disabled={busy}>
+                        Send invitation
+                      </SettingsActionButton>
+                    </div>
+                  ) : null}
+                </ChannelSection>
+              </ChannelSections>
             </div>
           ) : null}
 
           {visibleTab === "email" ? (
-            <div>
+            <div className="mt-6 space-y-6">
               <ChannelOverview
-                icon={<Mail className="h-5 w-5" />}
-                title="Email"
                 active={activeTab === "email"}
                 badge={
                   <SettingsStatus
@@ -510,70 +504,60 @@ export function CommunicationChannels() {
                 description="Connect your own Gmail so MyVow can keep co-parent email in your family record."
               />
 
-              <ChannelSection title="Connection" icon={Link2}>
-                <div className="space-y-2.5">
-                  <Field
-                    label="Connected email"
-                    value={gmailAddress ?? ""}
-                    action={
-                      <SettingsActionButton type="button" variant="primary"
-                        onClick={startGmailAuth}
-                        disabled={busy || channel.configured === false}
-                      >
-                        {gmailActionLabel}
-                      </SettingsActionButton>
-                    }
-                  />
-                  <Field label="Automatic mail checking" value={checkingLabel} />
-                  <Field
-                    label="Last successful check"
-                    value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)}
-                    action={
-                      gmailConnected ? (
-                        <SettingsActionButton type="button" onClick={() => void syncNow()} disabled={busy}>
-                          Check Now
+              <ChannelSections>
+                <ChannelSection title="Connection" icon={Link2}>
+                  <div className="space-y-2.5">
+                    <Field
+                      label="Connected email"
+                      value={gmailAddress ?? ""}
+                      action={
+                        <SettingsActionButton type="button" variant="primary"
+                          onClick={startGmailAuth}
+                          disabled={busy || channel.configured === false}
+                        >
+                          {gmailActionLabel}
                         </SettingsActionButton>
-                      ) : null
-                    }
-                  />
-                  <Field label="Co-parent email" value={coparentEmail} />
-                  {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <ActivateButton tab="email" />
-                </div>
-              </ChannelSection>
-
-              <ChannelSection
-                title="MyVow email address"
-                description="A dedicated MyVow address for co-parent email will be available here. It is not ready yet."
-                icon={Mail}
-              >
-                <SettingsStatus label="Coming soon" tone="muted" />
-              </ChannelSection>
-
-              {gmailConnected || channel.gmailStatus === "expired" ? (
-                <div className="border-t border-[#E8E4DC] pt-6">
-                  <button type="button" className="text-sm font-medium text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-                    {advancedOpen ? "Hide Advanced Settings" : "Advanced Settings"}
-                  </button>
-                  {advancedOpen ? (
-                    <div className="mt-3">
-                      <SettingsActionButton type="button" onClick={() => setConfirmDisconnect(true)} disabled={busy}>
+                      }
+                    />
+                    <Field label="Automatic mail checking" value={checkingLabel} />
+                    <Field
+                      label="Last successful check"
+                      value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)}
+                      action={
+                        gmailConnected ? (
+                          <SettingsActionButton type="button" onClick={() => void syncNow()} disabled={busy}>
+                            Check Now
+                          </SettingsActionButton>
+                        ) : null
+                      }
+                    />
+                    <Field label="Co-parent email" value={coparentEmail} />
+                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <ActivateButton tab="email" />
+                    {gmailConnected || channel.gmailStatus === "expired" ? (
+                      <SettingsActionButton type="button" variant="danger" onClick={() => setConfirmDisconnect(true)} disabled={busy}>
                         Disconnect Gmail
                       </SettingsActionButton>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+                    ) : null}
+                  </div>
+                </ChannelSection>
+
+                <ChannelSection
+                  title="MyVow email address"
+                  description="A dedicated MyVow address for co-parent email will be available here. It is not ready yet."
+                  icon={Mail}
+                >
+                  <SettingsStatus label="Coming soon" tone="muted" />
+                </ChannelSection>
+              </ChannelSections>
             </div>
           ) : null}
 
           {visibleTab === "civil_communicator" ? (
-            <div>
+            <div className="mt-6 space-y-6">
               <ChannelOverview
-                icon={<Shield className="h-5 w-5" />}
-                title="Civil Communicator"
                 active={activeTab === "civil_communicator"}
                 badge={
                   <SettingsStatus
@@ -584,128 +568,120 @@ export function CommunicationChannels() {
                 description="Use Civil Communicator for co-parent messages. Sage can help you review and keep the record. MyVow reads those messages from your connected Gmail."
               />
 
-              <ChannelSection title="Connection" icon={Link2}>
-                <div className="space-y-2.5">
-                  {editingRegistered ? (
-                    <SettingsRow
-                      label="Registered email"
-                      value={
-                        <div className="w-full space-y-2">
-                          <SettingsInput
-                            value={registeredEmail}
-                            onChange={(event) => setRegisteredEmail(event.target.value)}
-                          />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <SettingsActionButton type="button" variant="primary" onClick={() => void saveRegisteredEmail()} disabled={busy}>
-                              Save
-                            </SettingsActionButton>
-                            <SettingsActionButton type="button" onClick={cancelRegisteredEdit} disabled={busy}>
-                              Cancel
-                            </SettingsActionButton>
+              <ChannelSections>
+                <ChannelSection title="Connection" icon={Link2}>
+                  <div className="space-y-2.5">
+                    {editingRegistered ? (
+                      <SettingsRow
+                        label="Registered email"
+                        value={
+                          <div className="w-full space-y-2">
+                            <SettingsInput
+                              value={registeredEmail}
+                              onChange={(event) => setRegisteredEmail(event.target.value)}
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <SettingsActionButton type="button" variant="primary" onClick={() => void saveRegisteredEmail()} disabled={busy}>
+                                Save
+                              </SettingsActionButton>
+                              <SettingsActionButton type="button" onClick={cancelRegisteredEdit} disabled={busy}>
+                                Cancel
+                              </SettingsActionButton>
+                            </div>
                           </div>
-                        </div>
+                        }
+                      />
+                    ) : (
+                      <SettingsEditableRow
+                        label="Registered email"
+                        value={visibleFieldValue(registered ?? "")}
+                        onAction={beginRegisteredEdit}
+                      />
+                    )}
+                    <p className={SETTINGS_SUPPORTING}>
+                      The registered email must match the address configured in Civil Communicator.
+                    </p>
+                    {emailMismatch ? (
+                      <p className="text-sm text-[#C3442D]">
+                        The registered email does not match the connected Gmail account. MyVow will not send Civil Communicator messages until these addresses match.
+                      </p>
+                    ) : null}
+                    <Field label="Co-parent" value={coparentName} />
+                    <Field
+                      label="Connected Gmail"
+                      value={gmailAddress ?? ""}
+                      action={
+                        <SettingsActionButton type="button" variant="primary"
+                          onClick={startGmailAuth}
+                          disabled={busy || channel.configured === false}
+                        >
+                          {gmailActionLabel}
+                        </SettingsActionButton>
                       }
                     />
-                  ) : (
-                    <SettingsEditableRow
-                      label="Registered email"
-                      value={visibleFieldValue(registered ?? "")}
-                      onAction={beginRegisteredEdit}
+                    <Field label="Gmail connection" value={gmailHealth} />
+                    <Field label="Automatic mail checking" value={checkingLabel} />
+                    <Field
+                      label="Last successful check"
+                      value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)}
+                      action={
+                        gmailConnected ? (
+                          <SettingsActionButton type="button" onClick={() => void syncNow()} disabled={busy}>
+                            Check Now
+                          </SettingsActionButton>
+                        ) : null
+                      }
                     />
-                  )}
-                  <p className={SETTINGS_SUPPORTING}>
-                    The registered email must match the address configured in Civil Communicator.
-                  </p>
-                  {emailMismatch ? (
-                    <p className="text-sm text-[#C3442D]">
-                      The registered email does not match the connected Gmail account. MyVow will not send Civil Communicator messages until these addresses match.
-                    </p>
-                  ) : null}
-                  <Field label="Co-parent" value={coparentName} />
-                  <Field
-                    label="Connected Gmail"
-                    value={gmailAddress ?? ""}
-                    action={
-                      <SettingsActionButton type="button" variant="primary"
-                        onClick={startGmailAuth}
-                        disabled={busy || channel.configured === false}
-                      >
-                        {gmailActionLabel}
-                      </SettingsActionButton>
-                    }
-                  />
-                  <Field label="Gmail connection" value={gmailHealth} />
-                  <Field label="Automatic mail checking" value={checkingLabel} />
-                  <Field
-                    label="Last successful check"
-                    value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)}
-                    action={
-                      gmailConnected ? (
-                        <SettingsActionButton type="button" onClick={() => void syncNow()} disabled={busy}>
-                          Check Now
-                        </SettingsActionButton>
-                      ) : null
-                    }
-                  />
-                  {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <ActivateButton tab="civil_communicator" />
-                </div>
-              </ChannelSection>
-
-              <ChannelSection
-                title="Authorized senders"
-                description="MyVow imports Civil Communicator mail from these confirmed sender addresses."
-                icon={Users}
-              >
-                <ul className="divide-y divide-[#E8E4DC] overflow-hidden rounded-md border border-[#E8E4DC]">
-                  {senders.map((sender) => (
-                    <li key={sender.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                      <span className="text-sm leading-5 text-[#2D3436] break-all">{sender.email}</span>
-                      {sender.standard ? (
-                        <span className="shrink-0 text-[13px] text-[#5C6568]">Standard</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="shrink-0 text-sm text-[#5B7A52] hover:underline"
-                          onClick={() => void removeSender(sender.id, sender.email)}
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <SettingsInput
-                    value={senderEmail}
-                    onChange={(event) => setSenderEmail(event.target.value)}
-                    placeholder="Add a confirmed sender"
-                  />
-                  <SettingsActionButton type="button" onClick={() => void addSender()}>
-                    Add Sender
-                  </SettingsActionButton>
-                </div>
-              </ChannelSection>
-
-              {gmailConnected || channel.gmailStatus === "expired" ? (
-                <div className="border-t border-[#E8E4DC] pt-6">
-                  <button type="button" className="text-sm font-medium text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-                    {advancedOpen ? "Hide Advanced Settings" : "Advanced Settings"}
-                  </button>
-                  {advancedOpen ? (
-                    <div className="mt-3">
-                      <SettingsActionButton type="button" onClick={() => setConfirmDisconnect(true)} disabled={busy}>
+                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <ActivateButton tab="civil_communicator" />
+                    {gmailConnected || channel.gmailStatus === "expired" ? (
+                      <SettingsActionButton type="button" variant="danger" onClick={() => setConfirmDisconnect(true)} disabled={busy}>
                         Disconnect Gmail
                       </SettingsActionButton>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+                    ) : null}
+                  </div>
+                </ChannelSection>
+
+                <ChannelSection
+                  title="Authorized senders"
+                  description="MyVow imports Civil Communicator mail from these confirmed sender addresses."
+                  icon={Users}
+                >
+                  <ul className="divide-y divide-[#E8E4DC] overflow-hidden rounded-md border border-[#E8E4DC]">
+                    {senders.map((sender) => (
+                      <li key={sender.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <span className="text-sm leading-5 text-[#2D3436] break-all">{sender.email}</span>
+                        {sender.standard ? (
+                          <span className="shrink-0 text-[13px] text-[#5C6568]">Standard</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="shrink-0 text-sm text-[#5B7A52] hover:underline"
+                            onClick={() => void removeSender(sender.id, sender.email)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <SettingsInput
+                      value={senderEmail}
+                      onChange={(event) => setSenderEmail(event.target.value)}
+                      placeholder="Add a confirmed sender"
+                    />
+                    <SettingsActionButton type="button" onClick={() => void addSender()}>
+                      Add Sender
+                    </SettingsActionButton>
+                  </div>
+                </ChannelSection>
+              </ChannelSections>
             </div>
           ) : null}
-        </>
+        </div>
       ) : null}
 
       {confirmDisconnect ? (

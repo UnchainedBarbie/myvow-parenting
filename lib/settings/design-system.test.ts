@@ -13,6 +13,7 @@ assert.match(settingsUi, /SettingsEditableRow/);
 assert.match(settingsUi, /SettingsStatus/);
 assert.match(settingsUi, /SettingsActionButton/);
 assert.match(settingsUi, /SettingsTabs/);
+assert.match(settingsUi, /SettingsSegmentedControl/);
 assert.match(settingsUi, /FamilyMemberRow/);
 assert.match(settingsUi, /SettingsField/);
 assert.match(settingsUi, /SettingsDivider/);
@@ -56,6 +57,7 @@ const preferencesUi = readFileSync(resolve("components/settings/communication-pr
 assert.match(preferencesUi, /Receiving communications/);
 assert.match(preferencesUi, /Sending communications/);
 assert.match(preferencesUi, /Taking a break/);
+assert.match(preferencesUi, /await reload\(\);\s*return;/);
 assert.match(preferencesUi, /Take a break/);
 assert.doesNotMatch(preferencesUi, /Default pause/);
 assert.doesNotMatch(preferencesUi, /read receipts/);
@@ -106,8 +108,10 @@ assert.doesNotMatch(settingsContent, /Sage message review/);
 
 const channelsUi = readFileSync(resolve("components/settings/communication-channels.tsx"), "utf8");
 assert.match(channelsUi, /SettingsRow|Field/);
-assert.match(channelsUi, /SettingsTabs/);
+assert.match(channelsUi, /SettingsSegmentedControl/);
+assert.doesNotMatch(channelsUi, /Advanced Settings/);
 assert.match(channelsUi, /SETTINGS_MAX_WIDTH/);
+assert.match(settingsContent, /communicationSection === "channels" \? "mt-6"/);
 
 const familyUi = readFileSync(resolve("components/family/family-management.tsx"), "utf8");
 assert.match(familyUi, /FamilyMemberRow/);

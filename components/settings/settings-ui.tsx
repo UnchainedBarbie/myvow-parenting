@@ -265,6 +265,48 @@ export function SettingsTabs<T extends string>({
   );
 }
 
+export function SettingsSegmentedControl<T extends string>({
+  tabs,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  tabs: { id: T; label: string; icon?: ReactNode; badge?: ReactNode }[];
+  value: T;
+  onChange: (id: T) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div
+      className="flex w-full max-w-full gap-1 overflow-x-auto rounded-lg border border-[#E8E4DC] bg-[#F7F5F1] p-1"
+      role="tablist"
+      aria-label={ariaLabel}
+    >
+      {tabs.map((tab) => {
+        const selected = value === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={() => onChange(tab.id)}
+            className={`inline-flex min-w-0 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              selected
+                ? "bg-white text-[#2D3436] shadow-sm"
+                : "text-[#5C6568] hover:bg-white/70 hover:text-[#2D3436]"
+            }`}
+          >
+            {tab.icon}
+            <span className="truncate">{tab.label}</span>
+            {tab.badge}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function FamilyMemberRow({
   name,
   description,

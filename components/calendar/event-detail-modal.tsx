@@ -5,6 +5,7 @@ import { X, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TimeInput } from "@/components/ui/time-input";
 import { Label } from "@/components/ui/label";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import type { CalendarEventRow } from "@/components/calendar/calendar-month";
@@ -1108,11 +1109,11 @@ export function EventDetailModal({
                     Actual exchange time
                   </Label>
                   {editMode ? (
-                    <Input
+                    <TimeInput
                       id="actual-exchange-time"
-                      type="time"
                       value={actualExchangeTime}
                       onChange={(e) => setActualExchangeTime(e.target.value)}
+                      className="h-10 w-full"
                     />
                   ) : (
                     <p className="text-sm text-foreground-secondary">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Clock, Pause, Send } from "lucide-react";
+import { TimeInput } from "@/components/ui/time-input";
 import { showErrorToast } from "@/components/ui/toaster";
 import {
   SETTINGS_SUPPORTING,
@@ -72,6 +73,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       showErrorToast((err as { error?: string }).error ?? "Could not save this preference");
+      await reload();
       return;
     }
     setPrefs((prev) => (prev ? { ...prev, [field]: value } : prev));
@@ -103,18 +105,16 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
               description="Uses your account timezone. Overnight hours are allowed."
               value={
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="time"
+                  <TimeInput
+                    aria-label="Notification start time"
                     value={prefs.delivery_start_time ?? ""}
                     onChange={(event) => void saveUserSetting("delivery_start_time", event.target.value)}
-                    className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
                   />
                   <span className={SETTINGS_SUPPORTING}>to</span>
-                  <input
-                    type="time"
+                  <TimeInput
+                    aria-label="Notification end time"
                     value={prefs.delivery_end_time ?? ""}
                     onChange={(event) => void saveUserSetting("delivery_end_time", event.target.value)}
-                    className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
                   />
                 </div>
               }

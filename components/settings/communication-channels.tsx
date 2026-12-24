@@ -140,7 +140,6 @@ export function CommunicationChannels() {
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [pendingPlatform, setPendingPlatform] = useState<CommunicationPlatform | null>(null);
@@ -423,7 +422,6 @@ export function CommunicationChannels() {
                   type="button"
                   onClick={() => {
                     setSelectedTab(tab.id);
-                    setAdvancedOpen(false);
                     setManageOpen(false);
                     setInviteOpen(false);
                   }}
@@ -450,10 +448,7 @@ export function CommunicationChannels() {
                 description="Message your co-parent directly in MyVow. Sage can help you write, and the conversation stays in your family record."
               />
 
-              <ChannelSection
-                title="Connection"
-                description="See how your co-parent participates in MyVow and send an invitation when needed."
-              >
+              <ChannelSection title="Connection">
                 <div className="space-y-2.5">
                   <Field label="Co-parent" value={coparentName} />
                   <Field label="Participation" value={participationLabel(identity?.participationKind, connected)} />
@@ -507,16 +502,13 @@ export function CommunicationChannels() {
                 description="Connect your own Gmail so MyVow can keep co-parent email in your family record."
               />
 
-              <ChannelSection
-                title="Connection"
-                description="Review the connected mailbox and check mail when you need an update."
-              >
+              <ChannelSection title="Connection">
                 <div className="space-y-2.5">
                   <Field label="Connected email" value={gmailAddress ?? ""} />
-                  <Field label="Gmail connection" value={gmailHealth} />
                   <Field label="Automatic mail checking" value={checkingLabel} />
                   <Field label="Last successful check" value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)} />
                   <Field label="Co-parent email" value={coparentEmail} />
+                  {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
@@ -549,20 +541,6 @@ export function CommunicationChannels() {
               >
                 <StatusBadge label="Coming soon" tone="muted" />
               </ChannelSection>
-
-              <div className="border-t border-[#E8E4DC] pt-6">
-                <button type="button" className="text-sm font-medium text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-                  {advancedOpen ? "Hide Advanced Settings" : "Advanced Settings"}
-                </button>
-                {advancedOpen ? (
-                  <div className="mt-3 space-y-2.5">
-                    <p className={SUPPORTING_TEXT}>
-                      Mail checking continues on a schedule, including when you are signed out.
-                    </p>
-                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
-                  </div>
-                ) : null}
-              </div>
             </div>
           ) : null}
 
@@ -581,10 +559,7 @@ export function CommunicationChannels() {
                 description="Use Civil Communicator for co-parent messages. Sage can help you review and keep the record. MyVow reads those messages from your connected Gmail."
               />
 
-              <ChannelSection
-                title="Connection"
-                description="Confirm the registered mailbox and check mail when you need an update."
-              >
+              <ChannelSection title="Connection">
                 <div className="space-y-2.5">
                   <Field label="Registered email" value={registered ?? ""} />
                   <Field label="Co-parent" value={coparentName} />
@@ -592,6 +567,7 @@ export function CommunicationChannels() {
                   <Field label="Automatic mail checking" value={checkingLabel} />
                   <Field label="Last successful check" value={formatLocalSyncTime(channel.lastSuccessfulSyncAt)} />
                   {showGmailSeparately ? <Field label="Connected Gmail" value={gmailAddress ?? ""} /> : null}
+                  {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button type="button" size="sm" variant="outline" className={ACTION_BUTTON} onClick={() => setManageOpen((open) => !open)}>
@@ -668,23 +644,6 @@ export function CommunicationChannels() {
                   </Button>
                 </div>
               </ChannelSection>
-
-              <div className="border-t border-[#E8E4DC] pt-6">
-                <button type="button" className="text-sm font-medium text-[#5B7A52] hover:underline" onClick={() => setAdvancedOpen((open) => !open)}>
-                  {advancedOpen ? "Hide Advanced Settings" : "Advanced Settings"}
-                </button>
-                {advancedOpen ? (
-                  <div className="mt-3 space-y-2.5">
-                    <Field label="Outgoing routing address" value={channel.civilCommunicatorReplyAddress ?? ""} />
-                    <p className={SUPPORTING_TEXT}>
-                      Mail checking continues on a schedule, including when you are signed out.
-                    </p>
-                    {channel.lastError ? <p className="text-sm text-[#C3442D]">{channel.lastError}</p> : (
-                      <p className="text-[15px] text-[#2D3436]">No synchronization errors.</p>
-                    )}
-                  </div>
-                ) : null}
-              </div>
             </div>
           ) : null}
         </>

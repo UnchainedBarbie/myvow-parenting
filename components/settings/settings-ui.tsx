@@ -185,7 +185,6 @@ export const SETTINGS_NAV: { id: string; label: string }[] = [
   { id: "sage", label: "Sage" },
   { id: "schedule", label: "Parenting Schedule" },
   { id: "notifications", label: "Notifications" },
-  { id: "privacy", label: "Privacy & Security" },
   { id: "subscription", label: "Subscription" },
 ];
 

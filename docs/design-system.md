@@ -103,9 +103,8 @@ Primary tabs appear in this order:
 4. Sage
 5. Parenting Schedule
 6. Notifications
-7. Privacy & Security
-8. Subscription
+7. Subscription
 
-Communication uses secondary tabs for Channels and Preferences. Sage holds message moderation and Sage support settings. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
+Communication uses secondary tabs for Channels and Preferences. Sage holds message moderation and Sage support settings. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Account includes personal information, security, and account management as separate subsections. Privacy explanations appear as supporting text on My Vow, Sage, Communication Preferences, and Reports. Older Privacy & Security links open Account. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
 
-Tabs with more than one distinct function, including Family, Communication Preferences, Sage, Notifications, and Privacy & Security, use the same subsection headings, sage-green icons, dividers, and spacing.
+Tabs with more than one distinct function, including Account, Family, Communication Preferences, Sage, and Notifications, use the same subsection headings, sage-green icons, dividers, and spacing.

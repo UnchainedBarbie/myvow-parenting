@@ -27,8 +27,11 @@ export default async function ReportsPage() {
         <h1 className="font-heading text-2xl font-semibold text-foreground mb-2">
           Reports
         </h1>
-        <p className="text-foreground-secondary mb-8">
+        <p className="text-foreground-secondary mb-2">
           Filing records and private analysis for this case.
+        </p>
+        <p className="mb-8 text-[13px] leading-5 text-[#5C6568]">
+          Communication Record includes messages exchanged between parents. Thread summaries and structured pauses are not added as separate report events. Private Sage coaching, vows, and cool-off status stay out of filing records.
         </p>
         <div className="rounded-card border border-border bg-background-secondary p-8 text-center">
           <p className="text-foreground-secondary">
@@ -63,8 +66,11 @@ export default async function ReportsPage() {
       <h1 className="font-heading text-2xl font-semibold text-foreground mb-2">
         Reports
       </h1>
-      <p className="text-foreground-secondary mb-8">
+      <p className="text-foreground-secondary mb-2">
         Filing records and private analysis for this case.
+      </p>
+      <p className="mb-8 text-[13px] leading-5 text-[#5C6568]">
+        Communication Record includes messages exchanged between parents. Thread summaries and structured pauses are not added as separate report events. Private Sage coaching, vows, and cool-off status stay out of filing records.
       </p>
       <div className="space-y-10">
         <ReportExclusionCorrection />

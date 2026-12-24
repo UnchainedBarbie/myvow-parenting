@@ -5,7 +5,6 @@ export const SETTINGS_TAB_IDS = [
   "sage",
   "schedule",
   "notifications",
-  "privacy",
   "subscription",
 ] as const;
 
@@ -13,6 +12,7 @@ export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number];
 export type CommunicationSectionId = "channels" | "preferences";
 
 export function settingsTabFromQuery(tab: string | null | undefined, gmail: string | null | undefined): SettingsTabId {
+  if (tab === "privacy") return "account";
   if (tab && (SETTINGS_TAB_IDS as readonly string[]).includes(tab)) return tab as SettingsTabId;
   if (gmail) return "communication";
   return "account";

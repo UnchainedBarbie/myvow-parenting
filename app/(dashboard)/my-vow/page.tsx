@@ -29,7 +29,7 @@ export default async function MyVowPage() {
               My Vow
             </h1>
             <p className="text-xs md:text-sm text-[#6A7A6E] max-w-xl mx-auto">
-              Your commitments as a parent. A quiet anchor for difficult moments.
+              Your commitments as a parent. A quiet anchor for difficult moments. Your vows stay private to you.
             </p>
           </header>
           <div className="rounded-card border border-[#E4D6BC] bg-[#FBF3E4] p-6 md:p-8 text-center">

@@ -9,6 +9,7 @@ assert.equal(settingsTabFromQuery(null, null), "account");
 assert.equal(settingsTabFromQuery("family", null), "family");
 assert.equal(settingsTabFromQuery("sage", null), "sage");
 assert.equal(settingsTabFromQuery("schedule", null), "schedule");
+assert.equal(settingsTabFromQuery("privacy", null), "account");
 assert.equal(settingsTabFromQuery("unknown", null), "account");
 assert.equal(settingsTabFromQuery(null, "connected"), "communication");
 assert.equal(settingsTabFromQuery("account", "connected"), "account");

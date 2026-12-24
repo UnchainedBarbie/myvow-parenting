@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Bell, CalendarDays, Clock, Lock, MessageCircle, Pause, Shield, Sparkles } from "lucide-react";
+import { Bell, CalendarDays, Clock, KeyRound, MessageCircle, Pause, Shield, Sparkles, UserRound } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
@@ -132,6 +132,10 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
   useEffect(() => {
     const gmail = searchParams.get("gmail");
     const currentTab = searchParams.get("tab");
+    if (currentTab === "privacy") {
+      replaceQuery("account");
+      return;
+    }
     if (gmail && !currentTab) {
       replaceQuery("communication", "channels");
     }
@@ -324,24 +328,48 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
           </div>
         ) : null}
 
-        <SettingsTabPanel hidden={tab !== "account"} title="Account" description="Your login and timezone">
-          <div className="space-y-3">
-            <SettingsRow label="Name" value={profile?.full_name?.trim() || "Not recorded"} />
-            <SettingsRow label="Login email" value={profile?.email ?? "Not recorded"} />
-            <SettingsRow
-              label="Timezone"
-              description="Used for delivery windows, reports, and calendar events."
-              value={
-                <SettingsSelect value={timezone} onChange={(event) => setTimezone(event.target.value)}>
-                  <option value="America/Denver">Mountain (America/Denver)</option>
-                  <option value="America/Los_Angeles">Pacific (America/Los_Angeles)</option>
-                  <option value="America/Chicago">Central (America/Chicago)</option>
-                  <option value="America/New_York">Eastern (America/New_York)</option>
-                  <option value={timezone}>Use browser default ({timezone})</option>
-                </SettingsSelect>
-              }
-            />
-          </div>
+        <SettingsTabPanel hidden={tab !== "account"} title="Account" description="Your login, timezone, and account security">
+          <SettingsSubsectionStack>
+            <SettingsSubsection icon={UserRound} title="Personal information">
+              <div className="space-y-3">
+                <SettingsRow label="Name" value={profile?.full_name?.trim() || "Not recorded"} />
+                <SettingsRow label="Login email" value={profile?.email ?? "Not recorded"} />
+                <SettingsRow
+                  label="Timezone"
+                  description="Used for delivery windows, reports, and calendar events."
+                  value={
+                    <SettingsSelect value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                      <option value="America/Denver">Mountain (America/Denver)</option>
+                      <option value="America/Los_Angeles">Pacific (America/Los_Angeles)</option>
+                      <option value="America/Chicago">Central (America/Chicago)</option>
+                      <option value="America/New_York">Eastern (America/New_York)</option>
+                      <option value={timezone}>Use browser default ({timezone})</option>
+                    </SettingsSelect>
+                  }
+                />
+              </div>
+            </SettingsSubsection>
+            <SettingsSubsection icon={KeyRound} title="Security" description="Keep your sign-in protected.">
+              <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
+                Change Password
+              </SettingsActionButton>
+            </SettingsSubsection>
+            <SettingsSubsection
+              icon={Shield}
+              title="Account management"
+              description="Account deletion will permanently remove your data. This flow is not yet enabled."
+            >
+              <SettingsActionButton
+                type="button"
+                variant="danger"
+                onClick={() => {
+                  showErrorToast("Account deletion will permanently remove your data. This flow is not yet enabled.");
+                }}
+              >
+                Delete Account
+              </SettingsActionButton>
+            </SettingsSubsection>
+          </SettingsSubsectionStack>
         </SettingsTabPanel>
 
         <SettingsTabPanel hidden={tab !== "family"} title="Family" description="Co-parent, children, and family access">
@@ -492,7 +520,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
               </div>
             </SettingsSubsection>
 
-            <SettingsSubsection icon={Pause} title="Cool-off" description="Take a private break from messaging">
+            <SettingsSubsection icon={Pause} title="Cool-off" description="Take a private break from messaging. Your co-parent is not told that you started a cool-off.">
               <div className="space-y-3">
                 {!coolOffActive ? (
                   <>
@@ -612,7 +640,11 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 />
               </SettingsSubsection>
             ) : null}
-            <SettingsSubsection icon={Sparkles} title="Sage support" description="Control how Sage supports your communication">
+            <SettingsSubsection
+              icon={Sparkles}
+              title="Sage support"
+              description="Control how Sage supports your communication. Sage coaching conversations stay private to you and are not visible to your co-parent."
+            >
               <div className="space-y-3">
                 <SettingsCheckbox
                   id="sage_message_review"
@@ -698,47 +730,6 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
             </div>
             </SettingsSubsection>
             <CommunicationNotificationPreferences />
-          </SettingsSubsectionStack>
-        </SettingsTabPanel>
-
-        <SettingsTabPanel
-          hidden={tab !== "privacy"}
-          title="Privacy & Security"
-          description="What's shared, what stays private, and account security"
-        >
-          <SettingsSubsectionStack>
-            <SettingsSubsection icon={Lock} title="Privacy">
-            <ul className="space-y-2">
-              {[
-                "Your vows are always private",
-                "Sage coaching conversations are always private",
-                "Cool-off breaks are always private",
-                "Thread summaries may appear in reports",
-                "Structured pauses appear in reports as neutral events",
-              ].map((item) => (
-                <li key={item} className="flex items-center gap-2 text-sm text-[#2D3436]">
-                  <Lock className="h-4 w-4 shrink-0 text-[#7C8B6E]" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-            </SettingsSubsection>
-            <SettingsSubsection icon={Shield} title="Account security">
-            <div className="flex flex-wrap items-center gap-2">
-              <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
-                Change Password
-              </SettingsActionButton>
-              <SettingsActionButton
-                type="button"
-                variant="danger"
-                onClick={() => {
-                  showErrorToast("Account deletion will permanently remove your data. This flow is not yet enabled.");
-                }}
-              >
-                Delete Account
-              </SettingsActionButton>
-            </div>
-            </SettingsSubsection>
           </SettingsSubsectionStack>
         </SettingsTabPanel>
 

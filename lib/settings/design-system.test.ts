@@ -36,8 +36,13 @@ assert.match(settingsContent, /title="Communication"/);
 assert.match(settingsContent, /title="Sage"/);
 assert.match(settingsContent, /title="Parenting Schedule"/);
 assert.match(settingsContent, /title="Notifications"/);
-assert.match(settingsContent, /title="Privacy & Security"/);
 assert.match(settingsContent, /title="Subscription"/);
+assert.doesNotMatch(settingsContent, /title="Privacy & Security"/);
+assert.match(settingsContent, /title="Personal information"/);
+assert.match(settingsContent, /title="Security"/);
+assert.match(settingsContent, /title="Account management"/);
+assert.match(settingsContent, /Sage coaching conversations stay private/);
+assert.match(settingsContent, /Your co-parent is not told that you started a cool-off/);
 assert.match(settingsContent, /Login email/);
 assert.match(settingsContent, /FamilyManagement/);
 assert.match(settingsContent, /CommunicationChannels/);
@@ -74,15 +79,13 @@ const communication = settingsContent.indexOf('title="Communication"');
 const sage = settingsContent.indexOf('title="Sage"');
 const schedule = settingsContent.indexOf('title="Parenting Schedule"');
 const notifications = settingsContent.indexOf('title="Notifications"');
-const privacy = settingsContent.indexOf('title="Privacy & Security"');
 const subscription = settingsContent.indexOf('title="Subscription"');
 assert.ok(account < family);
 assert.ok(family < communication);
 assert.ok(communication < sage);
 assert.ok(sage < schedule);
 assert.ok(schedule < notifications);
-assert.ok(notifications < privacy);
-assert.ok(privacy < subscription);
+assert.ok(notifications < subscription);
 
 const moderation = settingsContent.indexOf("Message moderation");
 const sagePanel = settingsContent.indexOf('title="Sage"');
@@ -129,5 +132,16 @@ assert.match(designDoc, /SettingsNav/);
 assert.match(designDoc, /vertical tabs/);
 assert.match(designDoc, /Parenting Time/);
 assert.match(designDoc, /24–32px/);
+assert.match(designDoc, /Older Privacy & Security links open Account/);
+assert.doesNotMatch(designDoc, /7\. Privacy & Security/);
+
+const settingsNav = readFileSync(resolve("components/settings/settings-ui.tsx"), "utf8");
+assert.doesNotMatch(settingsNav, /Privacy & Security/);
+
+const reportsPage = readFileSync(resolve("app/(dashboard)/reports/page.tsx"), "utf8");
+assert.match(reportsPage, /Thread summaries and structured pauses are not added as separate report events/);
+
+const myVow = readFileSync(resolve("components/my-vow/my-vow-client.tsx"), "utf8");
+assert.match(myVow, /Your vows stay private to you/);
 
 console.log("settings design system tests passed");

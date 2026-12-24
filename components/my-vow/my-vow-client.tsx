@@ -291,7 +291,7 @@ export function MyVowClient({ initialVows }: Props) {
               <Info className="h-2.5 w-2.5" aria-hidden />
             </span>
             <span>
-              Sage may gently reference your pinned vows during private coaching. Your vows remain private.
+              Your vows stay private to you. Your co-parent cannot see them. Sage may gently reference your pinned vows during private coaching.
             </span>
           </div>
         </header>

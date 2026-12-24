@@ -156,7 +156,7 @@ export function SchoolCalendarSection({
     <SettingsSubsection
       icon={GraduationCap}
       title="School Calendars"
-      description="School district calendars fill in holiday dates automatically."
+      info="School district calendars fill in holiday dates automatically."
       action={
         <SettingsActionButton type="button" onClick={() => setShowImport((open) => !open)}>
           {showImport ? "Cancel" : "Add School Calendar"}

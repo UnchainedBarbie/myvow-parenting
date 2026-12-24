@@ -89,7 +89,8 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
       <SettingsSubsection
         icon={Clock}
         title="Receiving communications"
-        description="These choices change when you are notified. Received messages still appear in Messages and in the official record."
+        description="Received messages still appear in Messages and in the official record."
+        info="These choices change when you are notified. They do not stop messages from being received or saved."
       >
         <div className="space-y-3">
           <SettingsCheckbox
@@ -97,12 +98,13 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
             checked={prefs?.delivery_window_enabled ?? false}
             onChange={(checked) => void saveUserSetting("delivery_window_enabled", checked)}
             label="Limit routine notifications to certain hours"
-            description="Messages are still received, saved, and available when you open MyVow. Only routine notices wait until these hours."
+            description="Only routine notices wait until these hours."
+            info="Messages are still received, saved, and available when you open MyVow."
           />
           {prefs?.delivery_window_enabled ? (
             <SettingsRow
               label="Notify me between"
-              description="Uses your account timezone. Overnight hours are allowed."
+              info="Uses your account timezone. Overnight hours are allowed."
               value={
                 <div className="flex flex-wrap items-center gap-2">
                   <TimeInput
@@ -132,7 +134,8 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
         <div className="space-y-3">
           <SettingsRow
             label="Send after approval"
-            description={`You can cancel a delayed message until sending begins. Editing it requires another review. ${SCHEDULED_SEND_TIMING_NOTE}`}
+            description="You can cancel a delayed message until sending begins."
+            info={`Editing a delayed message requires another review. ${SCHEDULED_SEND_TIMING_NOTE}`}
             value={
               <SettingsSelect
                 value={String(prefs?.sending_delay_minutes ?? 0)}
@@ -211,6 +214,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
         icon={Pause}
         title="Taking a break"
         description="A break is private. Your co-parent is not told that you started one."
+        info="During a break, routine notifications and ordinary sending pause. Incoming messages are still received, saved, and available if you open Messages. Sage coaching stays available. Approved messages waiting to send are held and will not send during or after the break unless you confirm them."
       >
         <div className="space-y-3">
           {!coolOffActive ? (
@@ -303,10 +307,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
             </div>
           )}
           <p className={SETTINGS_SUPPORTING}>
-            During a break, routine notifications and ordinary sending pause. Incoming messages are still received, saved, and available if you open Messages. Sage coaching stays available.
-          </p>
-          <p className={SETTINGS_SUPPORTING}>
-            Approved messages waiting to send are held. They will not send during or after the break unless you confirm them.
+            Incoming messages are still received and saved. Held messages will not send unless you confirm them.
           </p>
         </div>
       </SettingsSubsection>

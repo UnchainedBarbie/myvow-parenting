@@ -8,6 +8,7 @@ import { CoparentManagement } from "@/components/settings/coparent-management";
 import {
   SETTINGS_MAX_WIDTH,
   SETTINGS_SUPPORTING,
+  SettingsInfo,
   FamilyMemberRow,
   SettingsActionButton,
   SettingsInput,
@@ -660,8 +661,12 @@ export function FamilyManagement() {
             </div>
 
             <div className="space-y-2 border-t border-[#E8E4DC] pt-4">
-              <span className="text-sm font-medium text-[#2D3436]">Sage tone</span>
-              <p className={SETTINGS_SUPPORTING}>Controls how Sage communicates with this child: simpler language for younger children, more direct for older ones.</p>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-medium text-[#2D3436]">Sage tone</span>
+                <SettingsInfo about="Sage tone">
+                  Controls how Sage communicates with this child: simpler language for younger children, more direct for older ones.
+                </SettingsInfo>
+              </div>
               <SettingsSelect
                 value={selectedChild.kid_sage_tone ?? "default"}
                 disabled={sageToneSaving}

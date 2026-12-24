@@ -82,12 +82,11 @@ export function SagePersonalizationSettings() {
       <SettingsSubsection
         icon={Heart}
         title="Parenting relationship"
-        description="How you currently parent together, and how you experience the relationship. These are your own descriptions, not findings about your co-parent."
+        info="How you currently parent together, and how you experience the relationship. These are your own descriptions, not findings about your co-parent."
       >
         <div className="space-y-3">
           <SettingsRow
             label="Parenting approach"
-            description="How do you currently approach parenting together?"
             value={
               <SettingsSelect
                 value={prefs.parentingApproach ?? ""}
@@ -113,7 +112,6 @@ export function SagePersonalizationSettings() {
           ) : null}
           <SettingsRow
             label="Relationship dynamics"
-            description="How would you describe your current co-parenting relationship?"
             value={
               <SettingsSelect
                 value={prefs.relationshipDynamics ?? ""}
@@ -137,7 +135,7 @@ export function SagePersonalizationSettings() {
             checked={prefs.safetyConcerns}
             onChange={(checked) => void save({ safetyConcerns: checked })}
             label="Safety concerns should be considered"
-            description="Sage will respect safety needs and will not treat this as ordinary conflict."
+            description="Sage will not treat this as ordinary conflict."
           />
           <SettingsCheckbox
             id="communication_restrictions"
@@ -152,7 +150,7 @@ export function SagePersonalizationSettings() {
       <SettingsSubsection
         icon={Target}
         title="Personal goals"
-        description="What would you like Sage to help you accomplish? You can change these as circumstances change."
+        info="What would you like Sage to help you accomplish? You can change these as circumstances change."
       >
         <div className="space-y-3">
           {PERSONAL_GOAL_OPTIONS.map((option) => (
@@ -170,7 +168,8 @@ export function SagePersonalizationSettings() {
       <SettingsSubsection
         icon={Sparkles}
         title="Personal coaching"
-        description="How Sage supports you in private. Coaching style does not change factual accuracy, safety, or communication review."
+        description="Coaching style does not change factual accuracy, safety, or communication review."
+        info="How Sage supports you in private."
       >
         <div className="space-y-3">
           <SettingsRow
@@ -197,14 +196,14 @@ export function SagePersonalizationSettings() {
             checked={prefs.vowGuidance}
             onChange={(checked) => void save({ vowGuidance: checked })}
             label="Personal vow guidance"
-            description="Sage may privately help you notice when a proposed action aligns or conflicts with your own vows."
+            info="Sage may privately help you notice when a proposed action aligns or conflicts with your own vows."
           />
           <SettingsCheckbox
             id="proactive_coaching"
             checked={prefs.proactiveCoaching}
             onChange={(checked) => void save({ proactiveCoaching: checked })}
             label="Proactive coaching"
-            description="Sage may offer private guidance when a message or proposed reply is a chance to reflect, de-escalate, or set a boundary."
+            info="Sage may offer private guidance when a message or proposed reply is a chance to reflect, de-escalate, or set a boundary."
           />
         </div>
       </SettingsSubsection>

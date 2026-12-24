@@ -338,7 +338,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 <SettingsRow label="Login email" value={profile?.email ?? "Not recorded"} />
                 <SettingsRow
                   label="Timezone"
-                  description="Used for delivery windows, reports, and calendar events."
+                  info="Used for delivery windows, reports, and calendar events."
                   value={
                     <SettingsSelect value={timezone} onChange={(event) => setTimezone(event.target.value)}>
                       <option value="America/Denver">Mountain (America/Denver)</option>
@@ -351,7 +351,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 />
               </div>
             </SettingsSubsection>
-            <SettingsSubsection icon={KeyRound} title="Security" description="Keep your sign-in protected.">
+            <SettingsSubsection icon={KeyRound} title="Security">
               <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
                 Change Password
               </SettingsActionButton>
@@ -411,7 +411,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
           ) : (
             <SettingsSubsectionStack>
               {showCustodySchedule && caseSettings?.case_id ? (
-                <SettingsSubsection icon={CalendarDays} title="Parenting Time" description="Choose the rotation that matches your parenting time.">
+                <SettingsSubsection icon={CalendarDays} title="Parenting Time" info="Choose the rotation that matches your parenting time.">
                   <CustodyScheduleSetup caseId={caseSettings.case_id} userId={userId ?? undefined} onSave={() => router.refresh()} />
                 </SettingsSubsection>
               ) : null}
@@ -423,7 +423,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
 
         <SettingsTabPanel hidden={tab !== "notifications"} title="Notifications" description="How and when MyVow contacts you">
           <SettingsSubsectionStack>
-            <SettingsSubsection icon={Bell} title="On this device" description="These choices stay on this device.">
+            <SettingsSubsection icon={Bell} title="On this device" info="These choices stay on this device. Notification preferences are device-specific.">
             <div className="space-y-4">
             <SettingsCheckbox
               id="push_notifications"
@@ -433,7 +433,6 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
             />
             <SettingsRow
               label="Notification frequency"
-              description="Notification preferences are device-specific."
               value={
                 <SettingsSelect
                   value={notificationFrequency}

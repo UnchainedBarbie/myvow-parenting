@@ -4,6 +4,9 @@ import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 import { familyInitials } from "@/lib/family/presentation";
+import { SettingsInfo } from "@/components/settings/settings-info";
+
+export { SettingsInfo };
 
 export const SETTINGS_MAX_WIDTH = "w-full max-w-[760px]";
 export const SETTINGS_SUPPORTING = "text-[13px] leading-5 text-[#5C6568]";
@@ -55,12 +58,14 @@ export function SettingsExpandableSection({
 export function SettingsSubsection({
   title,
   description,
+  info,
   action,
   icon: Icon,
   children,
 }: {
   title: string;
   description?: string;
+  info?: ReactNode;
   action?: ReactNode;
   icon?: LucideIcon;
   children?: ReactNode;
@@ -71,7 +76,10 @@ export function SettingsSubsection({
         <div className="flex min-w-0 items-start gap-2.5">
           {Icon ? <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#7B9E87]" aria-hidden /> : null}
           <div className="min-w-0 space-y-1">
-            <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">{title}</h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">{title}</h3>
+              {info ? <SettingsInfo about={title}>{info}</SettingsInfo> : null}
+            </div>
             {description ? <p className={SETTINGS_SUPPORTING}>{description}</p> : null}
           </div>
         </div>
@@ -95,15 +103,20 @@ export function SettingsRow({
   value,
   action,
   description,
+  info,
 }: {
   label: string;
   value?: ReactNode;
   action?: ReactNode;
   description?: string;
+  info?: ReactNode;
 }) {
   return (
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-[11.5rem_minmax(0,1fr)] sm:items-start sm:gap-x-4">
-      <p className={`${SETTINGS_LABEL} sm:pt-0.5`}>{label}</p>
+      <div className="flex items-start gap-1.5 sm:pt-0.5">
+        <p className={SETTINGS_LABEL}>{label}</p>
+        {info ? <SettingsInfo about={label}>{info}</SettingsInfo> : null}
+      </div>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           {typeof value === "string" || typeof value === "number" ? (
@@ -125,18 +138,21 @@ export function SettingsEditableRow({
   actionLabel = "Edit",
   onAction,
   description,
+  info,
 }: {
   label: string;
   value: ReactNode;
   actionLabel?: string;
   onAction: () => void;
   description?: string;
+  info?: ReactNode;
 }) {
   return (
     <SettingsRow
       label={label}
       value={value}
       description={description}
+      info={info}
       action={
         <SettingsActionButton type="button" onClick={onAction}>
           {actionLabel}
@@ -351,15 +367,20 @@ export function FamilyMemberRow({
 export function SettingsField({
   label,
   description,
+  info,
   children,
 }: {
   label: string;
   description?: string;
+  info?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
-      <p className={SETTINGS_LABEL}>{label}</p>
+      <div className="flex items-center gap-1.5">
+        <p className={SETTINGS_LABEL}>{label}</p>
+        {info ? <SettingsInfo about={label}>{info}</SettingsInfo> : null}
+      </div>
       {description ? <p className={SETTINGS_SUPPORTING}>{description}</p> : null}
       {children}
     </div>
@@ -380,25 +401,30 @@ export function SettingsCheckbox({
   onChange,
   label,
   description,
+  info,
 }: {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
+  info?: ReactNode;
 }) {
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="flex items-start gap-2 text-sm text-[#2D3436]">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-          className="mt-0.5 rounded border-[#E8E4DC]"
-        />
-        <span>{label}</span>
-      </label>
+      <div className="flex items-start gap-1.5">
+        <label htmlFor={id} className="flex min-w-0 items-start gap-2 text-sm text-[#2D3436]">
+          <input
+            id={id}
+            type="checkbox"
+            checked={checked}
+            onChange={(event) => onChange(event.target.checked)}
+            className="mt-0.5 rounded border-[#E8E4DC]"
+          />
+          <span>{label}</span>
+        </label>
+        {info ? <SettingsInfo about={label}>{info}</SettingsInfo> : null}
+      </div>
       {description ? <p className={`${SETTINGS_SUPPORTING} pl-6`}>{description}</p> : null}
     </div>
   );

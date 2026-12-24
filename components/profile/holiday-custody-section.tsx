@@ -105,7 +105,7 @@ export function HolidayCustodySection() {
     <SettingsSubsection
       icon={CalendarHeart}
       title="Holidays & Special Days"
-      description="Court-order holidays and days you add for this year."
+      info="Court-order holidays and days you add for this year."
       action={
         <SettingsActionButton type="button" onClick={() => setShowAdd((open) => !open)}>
           {showAdd ? "Cancel" : "Add Holiday or Special Day"}

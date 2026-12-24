@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import { showErrorToast } from "@/components/ui/toaster";
 import {
-  SETTINGS_SUPPORTING,
   SettingsCheckbox,
   SettingsRow,
   SettingsSubsection,
@@ -63,7 +62,11 @@ export function CommunicationNotificationPreferences() {
   }
 
   return (
-    <SettingsSubsection icon={Mail} title="Email notices">
+    <SettingsSubsection
+      icon={Mail}
+      title="Email notices"
+      description="Email notices stay neutral and do not include message text."
+    >
       <div className="space-y-3">
         <SettingsRow label="Notification email" value={email ?? "Not recorded"} />
         {PREF_LABELS.map((item) => (
@@ -75,7 +78,6 @@ export function CommunicationNotificationPreferences() {
             label={item.label}
           />
         ))}
-        <p className={SETTINGS_SUPPORTING}>Email notices stay neutral and do not include message text.</p>
       </div>
     </SettingsSubsection>
   );

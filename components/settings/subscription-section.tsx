@@ -145,7 +145,7 @@ export function SubscriptionSection() {
         <SettingsRow
           label="Current plan"
           value="Pilot Member — Free for Life"
-          description="Thank you for being an early believer in MyVow."
+          info="Thank you for being an early believer in MyVow."
         />
       </div>
     );

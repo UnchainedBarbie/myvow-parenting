@@ -317,10 +317,10 @@ function IdentityFields({
       <SettingsField label="Display name">
         <SettingsInput value={form.displayName} onChange={(e) => onChange({ ...form, displayName: e.target.value })} />
       </SettingsField>
-      <SettingsField label="External communication email" description="Optional when Civil Communicator is the exclusive platform.">
+      <SettingsField label="External communication email" info="Optional when Civil Communicator is the exclusive platform.">
         <SettingsInput type="email" value={form.externalEmail} onChange={(e) => onChange({ ...form, externalEmail: e.target.value })} />
       </SettingsField>
-      <SettingsField label="Civil Communicator author name" description="Use this when Civil Communicator shows a different author name.">
+      <SettingsField label="Civil Communicator author name" info="Use this when Civil Communicator shows a different author name.">
         <SettingsInput value={form.civilCommunicatorAuthorName} onChange={(e) => onChange({ ...form, civilCommunicatorAuthorName: e.target.value })} />
       </SettingsField>
       {hideParticipation ? null : (

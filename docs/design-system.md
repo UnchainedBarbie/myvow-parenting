@@ -70,17 +70,27 @@ Use a label/value row for ordinary settings:
 - Value on the right, 14px regular
 - Optional contextual action beside the value
 - Optional 13px supporting description under the value
+- Optional information icon immediately beside the label when extra context is needed
 
 Communication Channels Connection is the reference implementation.
+
+## Contextual Settings explanations
+
+Use `SettingsInfo` for lengthy explanations, technical details, and secondary context. The control is a subtle circled information icon placed immediately beside the relevant field label or subsection heading.
+
+The explanation opens on hover, click, tap, or keyboard focus, and closes with Escape or an outside click. Keep the icon keyboard-accessible and usable on mobile.
+
+Keep a concise description visible when a person needs it to understand the setting. Keep safety warnings, errors, active statuses, consent requirements, and consequential action confirmations visible. Do not add an information icon to every field.
 
 ## Reusable Settings components
 
 Defined in `components/settings/settings-ui.tsx`:
 
 - `SettingsNav` — vertical desktop tabs and a compact mobile section selector
-- `SettingsSubsection` — subsection heading, optional sage-green icon, and optional action
+- `SettingsInfo` — subtle circled information icon for hover, click, tap, and keyboard explanations
+- `SettingsSubsection` — subsection heading, optional sage-green icon, optional information icon, and optional action
 - `SettingsSubsectionStack` — stacked subsections with a horizontal divider and 28px spacing
-- `SettingsRow` — aligned label/value row
+- `SettingsRow` — aligned label/value row, with an optional information icon beside the label
 - `SettingsEditableRow` — label/value row with an Edit or Manage action
 - `SettingsStatus` — status indicator
 - `SettingsActionButton` — contextual action button
@@ -106,6 +116,6 @@ Primary tabs appear in this order:
 6. Notifications
 7. Subscription
 
-Communication uses primary horizontal tabs for Channels and Preferences. Channels then uses a segmented control for MyVow, Email, and Civil Communicator, with about 24px of space above and below that selector. The selected channel tab identifies the channel, so the content starts with the connection description and status rather than a repeated channel heading. Preferences are organized into Receiving communications, Sending communications, and Taking a break. Sage holds private parenting relationship, personal goals, and personal coaching preferences. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Account includes personal information, security, and account management as separate subsections. Privacy explanations appear as supporting text on My Vow, Sage, Communication Preferences, and Reports. Older Privacy & Security links open Account. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
+Communication uses primary horizontal tabs for Channels and Preferences. Channels then uses a segmented control for MyVow, Email, and Civil Communicator, with about 24px of space above and below that selector. The selected channel tab identifies the channel, so the content starts with the connection description and status rather than a repeated channel heading. Preferences are organized into Receiving communications, Sending communications, and Taking a break. Sage holds private parenting relationship, personal goals, and personal coaching preferences. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Account includes personal information, security, and account management as separate subsections. Privacy, safety, and approval notes stay visible on Sage and Communication Preferences. Secondary Settings explanations use the information icon. Privacy explanations on My Vow and Reports stay as supporting text. Older Privacy & Security links open Account. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
 
 Tabs with more than one distinct function, including Account, Family, Communication Preferences, Sage, and Notifications, use the same subsection headings, sage-green icons, dividers, and spacing.

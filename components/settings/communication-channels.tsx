@@ -103,16 +103,18 @@ function ChannelSections({ children }: { children: ReactNode }) {
 function ChannelSection({
   title,
   description,
+  info,
   icon,
   children,
 }: {
   title: string;
   description?: string;
+  info?: ReactNode;
   icon?: LucideIcon;
   children: ReactNode;
 }) {
   return (
-    <SettingsSubsection title={title} description={description} icon={icon}>
+    <SettingsSubsection title={title} description={description} info={info} icon={icon}>
       {children}
     </SettingsSubsection>
   );
@@ -546,7 +548,7 @@ export function CommunicationChannels() {
 
                 <ChannelSection
                   title="MyVow email address"
-                  description="A dedicated MyVow address for co-parent email will be available here. It is not ready yet."
+                  info="A dedicated MyVow address for co-parent email will be available here. It is not ready yet."
                   icon={Mail}
                 >
                   <SettingsStatus label="Coming soon" tone="muted" />
@@ -646,7 +648,7 @@ export function CommunicationChannels() {
 
                 <ChannelSection
                   title="Authorized senders"
-                  description="MyVow imports Civil Communicator mail from these confirmed sender addresses."
+                  info="MyVow imports Civil Communicator mail from these confirmed sender addresses."
                   icon={Users}
                 >
                   <ul className="divide-y divide-[#E8E4DC] overflow-hidden rounded-md border border-[#E8E4DC]">

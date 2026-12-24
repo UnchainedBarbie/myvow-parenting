@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Copy } from "lucide-react";
+import { Copy, KeyRound, UserRound, Users } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CoparentManagement } from "@/components/settings/coparent-management";
 import {
@@ -13,6 +13,7 @@ import {
   SettingsInput,
   SettingsSelect,
   SettingsSubsection,
+  SettingsSubsectionStack,
 } from "@/components/settings/settings-ui";
 import {
   GRADE_OPTIONS,
@@ -438,15 +439,16 @@ export function FamilyManagement() {
 
       {loadError ? <p className="text-sm text-[#C3442D]">{loadError}</p> : null}
 
-      <SettingsSubsection title="Co-parent">
+      <SettingsSubsectionStack>
+      <SettingsSubsection icon={Users} title="Co-parent">
         <CoparentManagement
           communicationPlatform={communicationPlatformLabel(platform)}
           invitationStatus={family?.status ?? null}
         />
       </SettingsSubsection>
 
-      <div className="border-t border-[#E8E4DC] pt-5">
         <SettingsSubsection
+          icon={UserRound}
           title="Children"
           action={
             <SettingsActionButton type="button" variant="primary" onClick={() => setShowAddChild(true)}>
@@ -474,10 +476,8 @@ export function FamilyManagement() {
             </ul>
           )}
         </SettingsSubsection>
-      </div>
 
-      <div className="border-t border-[#E8E4DC] pt-5">
-        <SettingsSubsection title="Family access">
+        <SettingsSubsection icon={KeyRound} title="Family access">
           {codeLoading ? (
             <p className={SETTINGS_SUPPORTING}>Loading…</p>
           ) : familyCode ? (
@@ -532,7 +532,7 @@ export function FamilyManagement() {
             </SettingsActionButton>
           </div>
         </SettingsSubsection>
-      </div>
+      </SettingsSubsectionStack>
 
       {showAddChild ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setShowAddChild(false); }}>

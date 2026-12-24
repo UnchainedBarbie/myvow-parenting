@@ -285,7 +285,8 @@ async function main() {
     assert.match(briefing, /inviting you to decide it together/);
     assert.match(briefing, /No parenting arrangement is on file/);
     assert.match(briefing, /Pediatrician listing\.xlsx came with it\. I have not opened it yet\./);
-    assert.match(briefing, /Ways to respond: share your feedback on the list; ask Co-Parent which practices they prefer\./);
+    assert.match(briefing, /What would you like to say\? I will not assume an answer you have not given\./);
+    assert.doesNotMatch(briefing, /Ways to respond/i);
     assert.doesNotMatch(briefing, /Nothing has been decided, sent, or saved/);
     assert.ok(!/303-555|Row \d|Alpha|Beta/.test(briefing), "the briefing carries no spreadsheet contents");
     assert.ok(!/\byou (asked|want)\b/i.test(briefing), "the sender's request is never phrased as the recipient's own");
@@ -326,7 +327,8 @@ async function main() {
     const briefing = composeBriefing(reading, ctx);
     assert.match(briefing, /Your co-parent has pickup Saturday at 5pm\./);
     assert.match(briefing, /Let them know by Friday if that doesn't work\./);
-    assert.match(briefing, /Reply: Saturday at 5pm works\./);
+    assert.match(briefing, /Tell me if you want to confirm this plan or suggest a different time\./);
+    assert.doesNotMatch(briefing, /Reply: Saturday at 5pm works\./);
     assert.equal(briefing.toLowerCase().split("pickup saturday at 5pm").length - 1, 1);
     assert.doesNotMatch(briefing, /asking you to confirm/i);
     assert.doesNotMatch(briefing, /Open decision/i);
@@ -364,7 +366,8 @@ async function main() {
     )!;
     const briefing = composeBriefing(reading, ctx);
     assert.match(briefing, /Your co-parent says outstanding shared expenses total \$392\.49 and asks you to review them\./);
-    assert.match(briefing, /Reply: I'll review them\./);
+    assert.match(briefing, /Tell me if you want to review the expenses, ask for a breakdown, or say something else\./);
+    assert.doesNotMatch(briefing, /Reply: I'll review them\./);
     assert.equal(briefing.split("$392.49").length - 1, 1);
     assert.doesNotMatch(briefing, /Ways to respond/i);
     assert.doesNotMatch(briefing, /I will review and follow up/i);
@@ -385,7 +388,8 @@ async function main() {
     );
     assert.equal(readingNeedsAttention(null), false);
     const withReply = inboundNarration({ reading, ctx, replyReady: true, fallback: "fallback" });
-    assert.match(withReply, /A reply is ready for you to review\.$/);
+    assert.doesNotMatch(withReply, /A reply is ready for you to review/);
+    assert.match(withReply, /What would you like to say\?/);
     assert.equal(inboundNarration({ reading: null, ctx, replyReady: true, fallback: "fallback" }), "fallback");
     assert.equal(inboundNarration({ reading, ctx: null, replyReady: false, fallback: "fallback" }), "fallback");
     for (const reply of [new Error("down"), "not json", JSON.stringify({ intentions: [] })]) {

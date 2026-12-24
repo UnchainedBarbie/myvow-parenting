@@ -374,7 +374,7 @@ export function CustodyScheduleSetup({
     <div className={cn(compact ? "" : "p-3 space-y-4")}>
       {!compact && (
         <p className="text-sm font-medium text-foreground-secondary">
-          What&apos;s your custody schedule?
+          What&apos;s your parenting time schedule?
         </p>
       )}
 
@@ -585,7 +585,7 @@ export function CustodyScheduleSetup({
           role="status"
           aria-live="polite"
         >
-          Custody schedule saved ✓
+          Parenting time saved ✓
         </p>
       )}
     </div>

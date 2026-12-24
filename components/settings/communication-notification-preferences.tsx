@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Mail } from "lucide-react";
 import { showErrorToast } from "@/components/ui/toaster";
 import {
   SETTINGS_SUPPORTING,
@@ -62,7 +63,7 @@ export function CommunicationNotificationPreferences() {
   }
 
   return (
-    <SettingsSubsection title="Email notices">
+    <SettingsSubsection icon={Mail} title="Email notices">
       <div className="space-y-3">
         <SettingsRow label="Notification email" value={email ?? "Not recorded"} />
         {PREF_LABELS.map((item) => (

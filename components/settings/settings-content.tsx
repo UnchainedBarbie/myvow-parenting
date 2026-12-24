@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Lock } from "lucide-react";
+import { Bell, CalendarDays, Clock, Lock, MessageCircle, Pause, Shield, Sparkles } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
@@ -20,6 +20,7 @@ import {
   SettingsRow,
   SettingsSelect,
   SettingsSubsection,
+  SettingsSubsectionStack,
   SettingsTabs,
 } from "@/components/settings/settings-ui";
 import {
@@ -359,9 +360,10 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
           <div className={communicationSection === "channels" ? "space-y-4" : "hidden"} hidden={communicationSection !== "channels"}>
             <CommunicationChannels />
           </div>
-          <div className={communicationSection === "preferences" ? "space-y-6" : "hidden"} hidden={communicationSection !== "preferences"}>
+          <div className={communicationSection === "preferences" ? "" : "hidden"} hidden={communicationSection !== "preferences"}>
+            <SettingsSubsectionStack>
             {showCommunication ? (
-              <SettingsSubsection title="Messaging">
+              <SettingsSubsection icon={MessageCircle} title="Messaging">
                 <div className="space-y-3">
                   <SettingsRow
                     label="Default pause"
@@ -445,7 +447,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
               <p className={SETTINGS_SUPPORTING}>Messaging preferences are available when this case includes a co-parent.</p>
             )}
 
-            <SettingsSubsection title="Delivery window" description="Control when co-parent messages are delivered to you.">
+            <SettingsSubsection icon={Clock} title="Delivery window" description="Control when co-parent messages are delivered to you.">
               <div className="space-y-3">
                 <SettingsCheckbox
                   id="delivery_window_enabled"
@@ -490,7 +492,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
               </div>
             </SettingsSubsection>
 
-            <SettingsSubsection title="Cool-off" description="Take a private break from messaging">
+            <SettingsSubsection icon={Pause} title="Cool-off" description="Take a private break from messaging">
               <div className="space-y-3">
                 {!coolOffActive ? (
                   <>
@@ -583,13 +585,14 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 <p className={SETTINGS_SUPPORTING}>Emergency messages from your co-parent will still come through.</p>
               </div>
             </SettingsSubsection>
+            </SettingsSubsectionStack>
           </div>
         </SettingsTabPanel>
 
         <SettingsTabPanel hidden={tab !== "sage"} title="Sage" description="How Sage reviews and supports your communication">
-          <div className="space-y-6">
+          <SettingsSubsectionStack>
             {showCommunication ? (
-              <SettingsSubsection title="Message moderation">
+              <SettingsSubsection icon={Shield} title="Message moderation">
                 <SettingsRow
                   label="Message moderation"
                   description="Sage reviews messages before they send. Off: no AI review. Gentle: Sage suggests rewrites but you can override. Full: blocks messages that fail tone check."
@@ -609,7 +612,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 />
               </SettingsSubsection>
             ) : null}
-            <SettingsSubsection title="Sage support" description="Control how Sage supports your communication">
+            <SettingsSubsection icon={Sparkles} title="Sage support" description="Control how Sage supports your communication">
               <div className="space-y-3">
                 <SettingsCheckbox
                   id="sage_message_review"
@@ -646,31 +649,33 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 </p>
               </div>
             </SettingsSubsection>
-          </div>
+          </SettingsSubsectionStack>
         </SettingsTabPanel>
 
         <SettingsTabPanel
           hidden={tab !== "schedule"}
           title="Parenting Schedule"
-          description="Custody rotation, school calendars, holidays, and special days"
+          description="Parenting time, school calendars, holidays, and special days"
         >
           {!hasCase ? (
             <p className={SETTINGS_SUPPORTING}>Parenting schedule settings are available after a case is created.</p>
           ) : (
-            <div className="space-y-6">
+            <SettingsSubsectionStack>
               {showCustodySchedule && caseSettings?.case_id ? (
-                <SettingsSubsection title="Custody schedule">
+                <SettingsSubsection icon={CalendarDays} title="Parenting Time" description="Choose the rotation that matches your parenting time.">
                   <CustodyScheduleSetup caseId={caseSettings.case_id} userId={userId ?? undefined} onSave={() => router.refresh()} />
                 </SettingsSubsection>
               ) : null}
               <SchoolCalendarSection caseId={caseSettings?.case_id ?? null} children={children} />
               <HolidayCustodySection />
-            </div>
+            </SettingsSubsectionStack>
           )}
         </SettingsTabPanel>
 
         <SettingsTabPanel hidden={tab !== "notifications"} title="Notifications" description="How and when MyVow contacts you">
-          <div className="space-y-4">
+          <SettingsSubsectionStack>
+            <SettingsSubsection icon={Bell} title="On this device" description="These choices stay on this device.">
+            <div className="space-y-4">
             <SettingsCheckbox
               id="push_notifications"
               checked={pushNotifications}
@@ -690,8 +695,10 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 </SettingsSelect>
               }
             />
+            </div>
+            </SettingsSubsection>
             <CommunicationNotificationPreferences />
-          </div>
+          </SettingsSubsectionStack>
         </SettingsTabPanel>
 
         <SettingsTabPanel
@@ -699,7 +706,8 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
           title="Privacy & Security"
           description="What's shared, what stays private, and account security"
         >
-          <div className="space-y-4">
+          <SettingsSubsectionStack>
+            <SettingsSubsection icon={Lock} title="Privacy">
             <ul className="space-y-2">
               {[
                 "Your vows are always private",
@@ -714,6 +722,8 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 </li>
               ))}
             </ul>
+            </SettingsSubsection>
+            <SettingsSubsection icon={Shield} title="Account security">
             <div className="flex flex-wrap items-center gap-2">
               <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
                 Change Password
@@ -728,7 +738,8 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
                 Delete Account
               </SettingsActionButton>
             </div>
-          </div>
+            </SettingsSubsection>
+          </SettingsSubsectionStack>
         </SettingsTabPanel>
 
         <SettingsTabPanel hidden={tab !== "subscription"} title="Subscription" description="Your current plan and billing">

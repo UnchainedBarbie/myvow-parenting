@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, GraduationCap } from "lucide-react";
 import {
   SETTINGS_SUPPORTING,
   SettingsActionButton,
@@ -49,6 +49,7 @@ export function SchoolCalendarSection({
   const router = useRouter();
   const [calendars, setCalendars] = useState<SchoolCalendarRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [schoolName, setSchoolName] = useState("");
   const [calendarUrl, setCalendarUrl] = useState("");
   const [importing, setImporting] = useState(false);
@@ -93,6 +94,7 @@ export function SchoolCalendarSection({
       setCalendarUrl("");
       setSchoolName("");
       setAssignChecked({});
+      setShowImport(false);
       router.refresh();
     } finally {
       setImporting(false);
@@ -152,76 +154,27 @@ export function SchoolCalendarSection({
 
   return (
     <SettingsSubsection
-      title="School calendars"
-      description="Add your school district calendar to automatically fill in holiday dates."
+      icon={GraduationCap}
+      title="School Calendars"
+      description="School district calendars fill in holiday dates automatically."
+      action={
+        <SettingsActionButton type="button" onClick={() => setShowImport((open) => !open)}>
+          {showImport ? "Cancel" : "Add School Calendar"}
+        </SettingsActionButton>
+      }
     >
       <div className="space-y-4">
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SettingsField label="School name (optional)">
-              <SettingsInput
-                id="school-name"
-                placeholder="e.g. Cherry Creek High School"
-                value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-              />
-            </SettingsField>
-            <SettingsField label="Calendar URL">
-              <SettingsInput
-                id="calendar-url"
-                placeholder="Paste district calendar URL"
-                value={calendarUrl}
-                onChange={(e) => setCalendarUrl(e.target.value)}
-              />
-            </SettingsField>
-          </div>
-          {importError ? <p className="text-sm text-[#C3442D]">{importError}</p> : null}
-          <SettingsActionButton type="button" variant="primary" disabled={importing || !calendarUrl.trim()} onClick={() => void handleImport()}>
-            {importing ? "Reading calendar…" : "Import"}
-          </SettingsActionButton>
-        </div>
-
-        {importedCalendar ? (
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-[#2D3436]">
-              {importedCalendar.school_name ?? "School"} — {importedCalendar.school_year}
-            </p>
-            <ul className={`${SETTINGS_SUPPORTING} space-y-1`}>
-              {renderBreaks(importedCalendar).map(({ label, text }) => (
-                <li key={label}>
-                  {label}: {text}
-                </li>
-              ))}
-            </ul>
-            {childrenProp.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-[#2D3436]">Assign children to this school</p>
-                {childrenProp.map((c) => (
-                  <SettingsCheckbox
-                    key={c.id}
-                    id={`assign-school-${c.id}`}
-                    checked={assignChecked[c.id] ?? false}
-                    onChange={(checked) => setAssignChecked((p) => ({ ...p, [c.id]: checked }))}
-                    label={c.first_name}
-                  />
-                ))}
-              </div>
-            ) : null}
-            <SettingsActionButton type="button" variant="primary" disabled={assignSaving} onClick={() => void handleSaveAssignments()}>
-              {assignSaving ? "Saving…" : "Save"}
-            </SettingsActionButton>
-          </div>
-        ) : null}
-
         {loading ? <p className={SETTINGS_SUPPORTING}>Loading calendars…</p> : null}
+        {!loading && calendars.length === 0 && !importedCalendar ? (
+          <p className={SETTINGS_SUPPORTING}>No school calendars yet. Add a district calendar to fill in holiday dates.</p>
+        ) : null}
         {!loading && calendars.length > 0 ? (
           <div className="space-y-2">
-            <p className="text-sm font-medium text-[#2D3436]">Existing calendars</p>
             {calendars.map((cal) => {
               const lines = renderBreaks(cal);
               const isExpanded = expandedId === cal.id;
               return (
-                <div key={cal.id} className="border-t border-[#E8E4DC] py-2">
+                <div key={cal.id} className="border-t border-[#E8E4DC] py-2 first:border-t-0 first:pt-0">
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
@@ -260,6 +213,65 @@ export function SchoolCalendarSection({
                 </div>
               );
             })}
+          </div>
+        ) : null}
+
+        {importedCalendar ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-[#2D3436]">
+              {importedCalendar.school_name ?? "School"} — {importedCalendar.school_year}
+            </p>
+            <ul className={`${SETTINGS_SUPPORTING} space-y-1`}>
+              {renderBreaks(importedCalendar).map(({ label, text }) => (
+                <li key={label}>
+                  {label}: {text}
+                </li>
+              ))}
+            </ul>
+            {childrenProp.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-[#2D3436]">Assign children to this school</p>
+                {childrenProp.map((c) => (
+                  <SettingsCheckbox
+                    key={c.id}
+                    id={`assign-school-${c.id}`}
+                    checked={assignChecked[c.id] ?? false}
+                    onChange={(checked) => setAssignChecked((p) => ({ ...p, [c.id]: checked }))}
+                    label={c.first_name}
+                  />
+                ))}
+              </div>
+            ) : null}
+            <SettingsActionButton type="button" variant="primary" disabled={assignSaving} onClick={() => void handleSaveAssignments()}>
+              {assignSaving ? "Saving…" : "Save"}
+            </SettingsActionButton>
+          </div>
+        ) : null}
+
+        {showImport ? (
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SettingsField label="School name (optional)">
+                <SettingsInput
+                  id="school-name"
+                  placeholder="e.g. Cherry Creek High School"
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                />
+              </SettingsField>
+              <SettingsField label="Calendar URL">
+                <SettingsInput
+                  id="calendar-url"
+                  placeholder="Paste district calendar URL"
+                  value={calendarUrl}
+                  onChange={(e) => setCalendarUrl(e.target.value)}
+                />
+              </SettingsField>
+            </div>
+            {importError ? <p className="text-sm text-[#C3442D]">{importError}</p> : null}
+            <SettingsActionButton type="button" variant="primary" disabled={importing || !calendarUrl.trim()} onClick={() => void handleImport()}>
+              {importing ? "Reading calendar…" : "Import"}
+            </SettingsActionButton>
           </div>
         ) : null}
       </div>

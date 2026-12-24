@@ -21,6 +21,7 @@ import {
 import { validSendAttemptId } from "@/lib/messages/send-attempt";
 import { sendApprovedGmailMessage } from "@/lib/gmail/send";
 import { ensureEvidenceRecord } from "@/lib/evidence/store";
+import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
 
 /**
  * Approve draft and send: insert message (outgoing). Checks cool-off and structured pause.
@@ -205,6 +206,20 @@ export async function POST(request: NextRequest) {
             );
           }
         }
+      }
+    }
+
+    if (conversation_id) {
+      const sendGuard = await loadConversationSendGuard(admin, {
+        caseId: case_id,
+        senderId: user.id,
+        conversationId: conversation_id,
+      });
+      if (sendGuard.blocked) {
+        return NextResponse.json(
+          { message: sendGuard.reason ?? "This conversation cannot receive a reply." },
+          { status: 403 }
+        );
       }
     }
 

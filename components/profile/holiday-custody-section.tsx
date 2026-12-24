@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CalendarHeart } from "lucide-react";
 import { showErrorToast } from "@/components/ui/toaster";
 import {
   SETTINGS_SUPPORTING,
@@ -53,6 +54,7 @@ export function HolidayCustodySection() {
   const [formEnd, setFormEnd] = useState("");
   const [formAssigned, setFormAssigned] = useState<"user" | "coparent">("user");
   const [formSaving, setFormSaving] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,7 +102,16 @@ export function HolidayCustodySection() {
   }
 
   return (
-    <SettingsSubsection title="Holidays & special days" description="Court-order holidays and days you add for this year.">
+    <SettingsSubsection
+      icon={CalendarHeart}
+      title="Holidays & Special Days"
+      description="Court-order holidays and days you add for this year."
+      action={
+        <SettingsActionButton type="button" onClick={() => setShowAdd((open) => !open)}>
+          {showAdd ? "Cancel" : "Add Holiday or Special Day"}
+        </SettingsActionButton>
+      }
+    >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <SettingsSelect className="w-28" value={String(year)} onChange={(event) => setYear(Number(event.target.value))}>
@@ -143,7 +154,9 @@ export function HolidayCustodySection() {
         </div>
         {importMessage ? <p className={SETTINGS_SUPPORTING}>{importMessage}</p> : null}
         {loading ? <p className={SETTINGS_SUPPORTING}>Loading…</p> : null}
-        {!loading && holidays.length === 0 ? <p className={SETTINGS_SUPPORTING}>No holidays or special days for this year.</p> : null}
+        {!loading && holidays.length === 0 ? (
+          <p className={SETTINGS_SUPPORTING}>No holidays or special days for this year. Import them from a court order, or add one yourself.</p>
+        ) : null}
         <ul className="divide-y divide-[#E8E4DC]">
           {holidays.map((holiday) => (
             <li key={holiday.id} className="space-y-3 py-3">
@@ -255,7 +268,7 @@ export function HolidayCustodySection() {
             </li>
           ))}
         </ul>
-        <SettingsSubsection title="Add holiday or special day">
+        {showAdd ? (
           <div className="space-y-3">
             <SettingsField label="Holiday name">
               <SettingsInput value={formName} onChange={(event) => setFormName(event.target.value)} placeholder="e.g. Spring Break" />
@@ -305,6 +318,7 @@ export function HolidayCustodySection() {
                   setFormName("");
                   setFormStart("");
                   setFormEnd("");
+                  setShowAdd(false);
                   router.refresh();
                 } finally {
                   setFormSaving(false);
@@ -314,7 +328,7 @@ export function HolidayCustodySection() {
               {formSaving ? "Saving…" : "Save"}
             </SettingsActionButton>
           </div>
-        </SettingsSubsection>
+        ) : null}
       </div>
     </SettingsSubsection>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mail, MessageSquare, Shield } from "lucide-react";
+import { Link2, Mail, MessageSquare, Shield, Users, type LucideIcon } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import {
   SETTINGS_MAX_WIDTH,
@@ -103,15 +103,17 @@ function ChannelOverview({
 function ChannelSection({
   title,
   description,
+  icon,
   children,
 }: {
   title: string;
   description?: string;
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
   return (
-    <div className="border-t border-[#E8E4DC] pt-5">
-      <SettingsSubsection title={title} description={description}>
+    <div className="border-t border-[#E8E4DC] pt-7">
+      <SettingsSubsection title={title} description={description} icon={icon}>
         {children}
       </SettingsSubsection>
     </div>
@@ -440,7 +442,7 @@ export function CommunicationChannels() {
           />
 
           {visibleTab === "myvow" ? (
-            <div className="space-y-6">
+            <div>
               <ChannelOverview
                 icon={<MessageSquare className="h-5 w-5" />}
                 title="MyVow"
@@ -448,7 +450,7 @@ export function CommunicationChannels() {
                 description="Message your co-parent directly in MyVow. Sage can help you write, and the conversation stays in your family record."
               />
 
-              <ChannelSection title="Connection">
+              <ChannelSection title="Connection" icon={Link2}>
                 <div className="space-y-2.5">
                   <Field label="Co-parent" value={coparentName} />
                   <Field label="Participation" value={participationLabel(identity?.participationKind, connected)} />
@@ -494,7 +496,7 @@ export function CommunicationChannels() {
           ) : null}
 
           {visibleTab === "email" ? (
-            <div className="space-y-6">
+            <div>
               <ChannelOverview
                 icon={<Mail className="h-5 w-5" />}
                 title="Email"
@@ -508,7 +510,7 @@ export function CommunicationChannels() {
                 description="Connect your own Gmail so MyVow can keep co-parent email in your family record."
               />
 
-              <ChannelSection title="Connection">
+              <ChannelSection title="Connection" icon={Link2}>
                 <div className="space-y-2.5">
                   <Field
                     label="Connected email"
@@ -545,6 +547,7 @@ export function CommunicationChannels() {
               <ChannelSection
                 title="MyVow email address"
                 description="A dedicated MyVow address for co-parent email will be available here. It is not ready yet."
+                icon={Mail}
               >
                 <SettingsStatus label="Coming soon" tone="muted" />
               </ChannelSection>
@@ -567,7 +570,7 @@ export function CommunicationChannels() {
           ) : null}
 
           {visibleTab === "civil_communicator" ? (
-            <div className="space-y-6">
+            <div>
               <ChannelOverview
                 icon={<Shield className="h-5 w-5" />}
                 title="Civil Communicator"
@@ -581,7 +584,7 @@ export function CommunicationChannels() {
                 description="Use Civil Communicator for co-parent messages. Sage can help you review and keep the record. MyVow reads those messages from your connected Gmail."
               />
 
-              <ChannelSection title="Connection">
+              <ChannelSection title="Connection" icon={Link2}>
                 <div className="space-y-2.5">
                   {editingRegistered ? (
                     <SettingsRow
@@ -654,6 +657,7 @@ export function CommunicationChannels() {
               <ChannelSection
                 title="Authorized senders"
                 description="MyVow imports Civil Communicator mail from these confirmed sender addresses."
+                icon={Users}
               >
                 <ul className="divide-y divide-[#E8E4DC] overflow-hidden rounded-md border border-[#E8E4DC]">
                   {senders.map((sender) => (

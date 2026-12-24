@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 import { familyInitials } from "@/lib/family/presentation";
@@ -56,24 +56,37 @@ export function SettingsSubsection({
   title,
   description,
   action,
+  icon: Icon,
   children,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  icon?: LucideIcon;
   children?: ReactNode;
 }) {
   return (
     <section className="space-y-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">{title}</h3>
-          {description ? <p className={SETTINGS_SUPPORTING}>{description}</p> : null}
+        <div className="flex min-w-0 items-start gap-2.5">
+          {Icon ? <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#7B9E87]" aria-hidden /> : null}
+          <div className="min-w-0 space-y-1">
+            <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">{title}</h3>
+            {description ? <p className={SETTINGS_SUPPORTING}>{description}</p> : null}
+          </div>
         </div>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+export function SettingsSubsectionStack({ children }: { children: ReactNode }) {
+  return (
+    <div className="[&>*+*]:border-t [&>*+*]:border-[#E8E4DC] [&>*+*]:pt-7">
+      {children}
+    </div>
   );
 }
 

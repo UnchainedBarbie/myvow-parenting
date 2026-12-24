@@ -1265,33 +1265,39 @@ export function SageClient({
                               </>
                             );
                           })()}
-                          {!isUser && msg.source_conversation_id && (
-                            <Link
-                              href={`/messages?conversation_id=${encodeURIComponent(msg.source_conversation_id)}`}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#5B7A52] hover:underline"
-                            >
-                              <span>View in Messages</span>
-                            </Link>
-                          )}
                         </div>
                       </div>
                       {!isUser && (msg.source_attachments?.length ?? 0) > 0 ? (
                         <SageMessageAttachments files={msg.source_attachments ?? []} />
                       ) : null}
                       {!isUser &&
-                        (msg.source_message_ids?.length
-                          ? msg.source_message_ids
-                          : msg.source_message_id
-                            ? [msg.source_message_id]
-                            : []
-                        ).map((messageId, index, ids) => (
-                          <SageOriginalMessage
-                            key={messageId}
-                            messageId={messageId}
-                            own={msg.source_own_message === true}
-                            label={originalActionLabel(index, ids.length)}
-                          />
-                        ))}
+                      ((msg.source_message_ids?.length ?? 0) > 0 ||
+                        msg.source_message_id ||
+                        msg.source_conversation_id) ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          {(msg.source_message_ids?.length
+                            ? msg.source_message_ids
+                            : msg.source_message_id
+                              ? [msg.source_message_id]
+                              : []
+                          ).map((messageId, index, ids) => (
+                            <SageOriginalMessage
+                              key={messageId}
+                              messageId={messageId}
+                              own={msg.source_own_message === true}
+                              label={originalActionLabel(index, ids.length)}
+                            />
+                          ))}
+                          {msg.source_conversation_id ? (
+                            <Link
+                              href={`/messages?conversation_id=${encodeURIComponent(msg.source_conversation_id)}`}
+                              className="text-sm font-medium text-[#5B7A52] hover:underline"
+                            >
+                              View Conversation
+                            </Link>
+                          ) : null}
+                        </div>
+                      ) : null}
                       {!isUser &&
                         item &&
                         proposals.length > 0 &&

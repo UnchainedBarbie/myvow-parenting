@@ -17,6 +17,7 @@ import {
   loadCaseParentMembers,
   presentCoparentIdentity,
 } from "@/lib/cases/coparent-identity";
+import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -64,6 +65,15 @@ export async function resolveReplyRecipient(
     proposalEmail?: string | null;
   }
 ): Promise<{ email: string; name: string } | { error: string }> {
+  const guard = await loadConversationSendGuard(admin, {
+    caseId: input.caseId,
+    senderId: input.senderId,
+    conversationId: input.conversationId,
+    proposalEmail: input.proposalEmail,
+  });
+  if (guard.blocked) {
+    return { error: guard.reason ?? "This conversation cannot receive a reply." };
+  }
   const platform = await loadCommunicationPlatform(admin, input.senderId, input.caseId);
   if (platform.platform === "civil_communicator") {
     const members = await loadCaseParentMembers(admin, input.caseId);
@@ -166,6 +176,34 @@ export async function prepareOutgoingProposals<T extends OutgoingProposalFields>
 ): Promise<(T & OutgoingProposalFields)[]> {
   const hasReply = input.proposals.some((proposal) => proposal.type === "reply_coparent");
   if (!hasReply) return input.proposals;
+
+  const historical = await loadConversationSendGuard(admin, {
+    caseId: input.caseId,
+    senderId: input.senderId,
+    conversationId: input.conversationId,
+    proposalEmail: input.proposals.find((proposal) => proposal.type === "reply_coparent")?.recipient_email,
+    proposalName: input.proposals.find((proposal) => proposal.type === "reply_coparent")?.recipient_name,
+  });
+  if (historical.blocked) {
+    return input.proposals.map((proposal) => {
+      if (proposal.type !== "reply_coparent") return proposal;
+      return {
+        ...proposal,
+        recipient_name: historical.recipientName || proposal.recipient_name || "Previous co-parent",
+        recipient_email: historical.recipientEmail || proposal.recipient_email || null,
+        recipient_unresolved: false,
+        recipient_clarification: null,
+        routing_email: null,
+        communication_platform: proposal.communication_platform ?? null,
+        sending_channel: proposal.sending_channel ?? null,
+        sending_address: proposal.sending_address ?? null,
+        civil_warning: null,
+        manual_submission_required: false,
+        manual_submission_reason: null,
+        channel_error: historical.reason,
+      };
+    });
+  }
 
   const needsRecipient = input.proposals.some(
     (proposal) => proposal.type === "reply_coparent" && !(proposal.recipient_email ?? "").trim()

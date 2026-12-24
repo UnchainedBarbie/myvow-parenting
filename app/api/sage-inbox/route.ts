@@ -29,6 +29,7 @@ import {
   resolveReplyRecipient,
   resolveSendingChannel,
 } from "@/lib/messages/reply-recipient";
+import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
 import { outgoingLifecycle, transmissionStarted } from "@/lib/messages/outgoing-lifecycle";
 import { reviewGate, reviewGateFailure } from "@/lib/messages/review-receipt";
 import { attachmentIntent, type AttachmentOutcome } from "@/lib/messages/send-safety";
@@ -865,6 +866,20 @@ export async function POST(req: NextRequest) {
             conversationIdForSend =
               ((sourceMessage as { conversation_id?: string | null } | null)?.conversation_id ?? "").trim();
           }
+        }
+        const sendGuard = await loadConversationSendGuard(admin, {
+          caseId,
+          senderId: user.id,
+          conversationId: conversationIdForSend || null,
+          proposalEmail: p.recipient_email,
+          proposalName: p.recipient_name,
+          recipientEmail: p.recipient_email,
+        });
+        if (sendGuard.blocked) {
+          return NextResponse.json(
+            { success: false, error: sendGuard.reason ?? "This conversation cannot receive a reply." },
+            { status: 403 }
+          );
         }
         let recipientEmail = (p.recipient_email ?? "").trim();
         let recipientName = (p.recipient_name ?? "").trim();

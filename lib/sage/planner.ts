@@ -192,7 +192,7 @@ This text is a written record that will be sent to the other parent. A reply may
 Do not supply a time, date, place, amount, or name that is not in those sources.
 Do not assert what an agreement, parenting plan, court order, or law requires, permits, or forbids unless that text is in the allowed sources.
 Do not claim that the parent or Sage checked, confirmed, looked up, verified, or spoke to anyone.
-If the co-parent asked for a detail that is not in those sources, say only that you will confirm and follow up. Never state a missing value as if it were known.
+If the co-parent asked for a detail that is not in those sources, do not invent it and do not write a generic acknowledgment. Never state a missing value as if it were known.
 
 When revising, keep every fact already in the current draft and add the new one. A fact leaves only when the user corrects or removes it. An arrival time does not replace a start time. "She needs to be there at 7pm" adds an arrival; it does not drop an 8pm start. "Actually it's at 9pm, not 8" replaces the start time.
 
@@ -346,9 +346,29 @@ function fallbackAsk(ctx: PlanContext): string {
 }
 
 function fallbackReply(ctx: PlanContext): string {
+  void ctx;
+  return "I'll confirm and follow up.";
+}
+
+function inboundAsk(ctx: PlanContext): string {
   const summary = ctx.summary.trim().replace(/\.$/, "");
-  if (summary) return `Thanks for letting me know about ${summary}.`;
-  return "Thanks for letting me know.";
+  if (summary) {
+    return `Your co-parent wrote about ${summary}. What would you like to say? I will not draft a reply until you tell me how you want to respond.`;
+  }
+  return "What would you like to say to your co-parent? I will not draft a reply until you tell me how you want to respond.";
+}
+
+function genericInboundDraft(draft: string): boolean {
+  const text = draft.trim().toLowerCase();
+  return (
+    !text ||
+    text === "i'll confirm and follow up." ||
+    text === "i will confirm and follow up." ||
+    text.startsWith("thanks for letting me know") ||
+    text === "i'll review them." ||
+    text === "that works." ||
+    /\bworks\.$/.test(text)
+  );
 }
 
 export async function callAnthropicDraft(
@@ -401,7 +421,7 @@ function replyPrompt(ctx: PlanContext): string {
   const record = ctx.detail_request?.record_line?.trim();
   const recordLine = record
     ? `State this from the record, and no other time, date, place, amount, or name: ${record}`
-    : "If a requested detail is not in the allowed sources, say only that you will confirm and follow up.";
+    : "If a requested detail is not in the allowed sources, do not invent it and do not write a generic acknowledgment.";
   return `Draft the message the parent is sending to their co-parent, responding to what the co-parent said. Do not commit to unapproved calendar changes.
 Write plain declarative sentences. When the parent is giving notice of a known time or plan, state it and invite a correction. Do not open with a question. No exclamation point. No "actually", "just a heads-up", "just so you know", or "FYI".
 State only facts from the allowed sources. Do not supply a time, date, place, amount, or name that is not in those sources. Do not claim that anyone checked, confirmed, looked up, verified, or spoke to anyone.
@@ -671,11 +691,29 @@ User guidance: ${guidance}`;
  */
 export async function plan(ctx: PlanContext): Promise<Plan> {
   const planned = await buildPlan(ctx);
+  const proposals = planned.proposals.filter(
+    (item) => item.type !== "reply_coparent" || !isParentFacingCopy(item.draft ?? "")
+  );
+  if (userCommand(ctx)) return { ...planned, proposals };
+
+  const reply = proposals.find((item) => item.type === "reply_coparent");
+  if (!reply || !genericInboundDraft(reply.draft ?? "")) {
+    return { ...planned, proposals };
+  }
+  const withoutGeneric = proposals.filter((item) => item.type !== "reply_coparent");
+  if (!withoutGeneric.some((item) => item.type === "ask_clarification")) {
+    withoutGeneric.unshift(
+      proposal("ask_clarification", inboundAsk(ctx), null, {
+        audience: "parent",
+      })
+    );
+  }
   return {
     ...planned,
-    proposals: planned.proposals.filter(
-      (item) => item.type !== "reply_coparent" || !isParentFacingCopy(item.draft ?? "")
-    ),
+    status: "awaiting_clarification",
+    proposals: withoutGeneric,
+    reasoning:
+      "The inbound message needs the parent's own response. Sage asked the parent and did not draft a generic acknowledgment.",
   };
 }
 

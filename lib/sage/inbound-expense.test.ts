@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { plan } from "./planner";
 import {
   applyInboundExpenseGate,
-  EXPENSE_REMINDER_REPLY,
   inboundExpenseKind,
 } from "./inbound-expense";
 
@@ -74,9 +73,13 @@ async function main() {
     planned.proposals.some((proposal) => proposal.type === "log_expense"),
     false
   );
-  const reply = planned.proposals.find((proposal) => proposal.type === "reply_coparent");
-  assert.equal(reply?.draft, EXPENSE_REMINDER_REPLY);
-  assert.doesNotMatch(reply?.draft ?? "", /392\.49|outstanding/i);
+  assert.equal(
+    planned.proposals.some((proposal) => proposal.type === "reply_coparent"),
+    false
+  );
+  const ask = planned.proposals.find((proposal) => proposal.type === "ask_clarification");
+  assert.match(ask?.draft ?? "", /What would you like to say/i);
+  assert.equal(planned.status, "awaiting_clarification");
   console.log("inbound-expense.test.ts: all assertions passed");
 }
 

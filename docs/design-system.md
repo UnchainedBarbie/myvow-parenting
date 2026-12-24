@@ -40,7 +40,8 @@ Family member names use the 16px semibold subsection size so people remain easy 
 - Align every section to the same left edge.
 - Ordinary settings use aligned label/value rows: a 11.5rem label column on desktop, stacked on smaller screens.
 - Keep consistent gaps between rows, subsections, and major sections.
-- Separate major sections with a subtle `#E8E4DC` divider.
+- Separate major subsections with a subtle `#E8E4DC` divider and 24–32px of vertical space.
+- Subsection headings stay 16px semibold and may include a subtle sage-green icon.
 - Avoid oversized cards, extra borders, and large empty regions.
 - Place Edit or Manage beside the setting it controls.
 
@@ -77,7 +78,8 @@ Communication Channels Connection is the reference implementation.
 Defined in `components/settings/settings-ui.tsx`:
 
 - `SettingsNav` — vertical desktop tabs and a compact mobile section selector
-- `SettingsSubsection` — subsection heading and optional action
+- `SettingsSubsection` — subsection heading, optional sage-green icon, and optional action
+- `SettingsSubsectionStack` — stacked subsections with a horizontal divider and 28px spacing
 - `SettingsRow` — aligned label/value row
 - `SettingsEditableRow` — label/value row with an Edit or Manage action
 - `SettingsStatus` — status indicator
@@ -104,4 +106,6 @@ Primary tabs appear in this order:
 7. Privacy & Security
 8. Subscription
 
-Communication uses secondary tabs for Channels and Preferences. Sage holds message moderation and Sage support settings. Parenting Schedule includes custody rotation, school calendars, holidays, and special days. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
+Communication uses secondary tabs for Channels and Preferences. Sage holds message moderation and Sage support settings. Parenting Schedule includes Parenting Time, School Calendars, and Holidays & Special Days as separate subsections. Existing school calendars appear before the import form, and add forms stay hidden until requested. Import from Court Order remains visible. Subscription is last. Plan comparisons stay hidden until requested. A Free plan shows the current plan and Upgrade Plan, without repeating Free as price and status.
+
+Tabs with more than one distinct function, including Family, Communication Preferences, Sage, Notifications, and Privacy & Security, use the same subsection headings, sage-green icons, dividers, and spacing.

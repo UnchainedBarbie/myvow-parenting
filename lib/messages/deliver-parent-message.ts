@@ -20,6 +20,7 @@ import { proposeConversationChildren } from "@/lib/messages/conversation-childre
 import { parentDirectory, type ParentDirectory } from "@/lib/messages/case-parents";
 import { messageRefPattern, withMessageRef } from "@/lib/messages/incoming-notice";
 import { resolveReceivingParent } from "@/lib/messages/receiving-parent";
+import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
 import {
   ATTACHMENT_NOT_SHAREABLE_CODE,
   attachmentBlockedMessage,
@@ -909,6 +910,16 @@ export async function deliverParentMessage(
   }
   const paused = await sendingPaused(admin, input.senderId);
   if (paused) return { ok: false, status: 403, message: paused };
+
+  const recipientGuard = await loadConversationSendGuard(admin, {
+    caseId: input.caseId,
+    senderId: input.senderId,
+    conversationId: input.conversationId,
+    recipientEmail: input.recipientEmail,
+  });
+  if (recipientGuard.blocked) {
+    return { ok: false, status: 403, message: recipientGuard.reason ?? "This recipient cannot receive a message." };
+  }
 
   const proposalId = (input.proposalId ?? "").trim();
   const replaySaved = async (

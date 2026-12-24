@@ -358,6 +358,199 @@ export function ProposalCardList({
               : null;
           const sentAt = formatWhen(p.sent_at);
           const civilLabel = civilCommunicatorReviewLabel(p.civil_review_status);
+          const historicalSendBlocked =
+            p.type === "reply_coparent" &&
+            /previous co-parent|replaced or inactive/i.test((p.channel_error ?? "").trim());
+          const platformLabel =
+            p.communication_platform === "civil_communicator"
+              ? "Civil Communicator"
+              : p.communication_platform === "direct_myvow"
+                ? "MyVow"
+                : p.sending_channel || (p.communication_platform === "ordinary_email" ? "Email" : null);
+
+          if (p.type === "reply_coparent") {
+            const proposedText = historical ? (p.draft ?? "").trim() : displayDraft(p, showDate);
+            return (
+              <li
+                key={`${itemId}-p-${idx}`}
+                id={historical ? undefined : `sage-proposal-${itemId}-${idx}`}
+                className={cn(
+                  "space-y-3 rounded-xl border border-[#E8E4DC] bg-white px-4 py-4",
+                  (blocked || superseded) && "bg-[#F7F5F0] opacity-80",
+                  !historical && emphasisIndex === idx && "ring-2 ring-[#7C8B6E]"
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-heading text-[16px] font-semibold leading-6 text-[#2D3436]">Suggested response</h3>
+                  {!historical && outgoing ? (
+                    <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] font-medium", statusBadgeClass(outgoing))}>
+                      {outgoingStatusLabel(outgoing)}
+                    </span>
+                  ) : null}
+                </div>
+                <div
+                  className="whitespace-pre-wrap rounded-md border border-[#E8E4DC] bg-[#FDFBF7] px-3 py-3 text-sm leading-6 text-[#2D3436]"
+                  data-testid={sendable && !done && !historical ? "outbound-final-text" : undefined}
+                >
+                  {proposedText}
+                </div>
+                <p className="text-sm text-[#2D3436]">
+                  To: {p.recipient_name || "Co-parent"}
+                  {platformLabel ? ` · ${platformLabel}` : ""}
+                </p>
+                {historicalSendBlocked || (p.channel_error ?? "").trim() ? (
+                  <p className="text-[13px] leading-5 text-[#A85C5C]" data-testid="outgoing-channel-error">
+                    {p.channel_error}
+                  </p>
+                ) : null}
+                {p.communication_platform === "civil_communicator" && !historicalSendBlocked ? (
+                  <p className="text-[13px] leading-5 text-[#5C6568]">
+                    This communication is subject to Civil Communicator review.
+                  </p>
+                ) : null}
+                {!done && !historical && (p.recipient_unresolved || !(p.recipient_email ?? "").trim()) ? (
+                  <p className="text-[13px] leading-5 text-[#8A6A2F]" data-testid="outgoing-recipient-clarification">
+                    {(p.recipient_clarification ?? "").trim() || "Who should receive this message?"}
+                  </p>
+                ) : null}
+                {p.manual_submission_required && !done && !historical ? (
+                  <div className="space-y-2" data-testid="civil-manual-submission">
+                    <p className="text-[13px] leading-5 text-[#8A6A2F]">{p.manual_submission_reason || p.channel_error}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="text-sm font-medium text-[#5B7A52] hover:underline"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(proposalMessageText(p));
+                        }}
+                      >
+                        Copy Message
+                      </button>
+                      <a
+                        href={p.platform_url || "https://www.civilcommunicator.com"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-medium text-[#5B7A52] hover:underline"
+                      >
+                        Open Platform
+                      </a>
+                    </div>
+                  </div>
+                ) : null}
+                {(p.routing_email || p.sending_channel || p.sending_address || p.subject || p.recipient_email || p.civil_warning) ? (
+                  <details className="text-[13px] leading-5 text-[#5C6568]">
+                    <summary className="cursor-pointer text-sm font-medium text-[#5B7A52]">Message Details</summary>
+                    <div className="mt-2 space-y-1">
+                      {p.recipient_email ? <p>Recipient address: {p.recipient_email}</p> : null}
+                      {p.subject ? <p>Subject: {p.subject}</p> : null}
+                      {p.sending_channel || p.sending_address ? (
+                        <p>
+                          From: {p.sending_channel || "Communication channel"}
+                          {p.sending_address ? ` · ${p.sending_address}` : ""}
+                        </p>
+                      ) : null}
+                      {p.routing_email ? <p>Routing address: {p.routing_email}</p> : null}
+                      {p.civil_warning ? <p>{p.civil_warning}</p> : null}
+                    </div>
+                  </details>
+                ) : null}
+                {sentMessage && sentAt ? <p className="text-[13px] text-[#5C6568]">Sent {sentAt}</p> : null}
+                {p.attached_file_name ? (
+                  <p className="text-[13px] text-[#5C6568]" data-testid="proposal-attachment-note">
+                    {attachmentOutcomeLabel(p.attachment_delivery) ?? pendingAttachmentNote(p.attached_file_name)}
+                  </p>
+                ) : null}
+                {!done && cardSend?.index === idx && cardSend.needsEditChoice ? (
+                  <div className="space-y-2" data-testid="outbound-edit-unreviewed">
+                    <p className="text-[13px] text-[#8A6A2F]">
+                      Sage has not read this edited text. Review it first, or choose to use it without another review.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-full text-sm"
+                        disabled={cardSend.sending || cardSend.reviewingEdit || !cardSend.reviewed}
+                        onClick={() => void reviewCardEdit()}
+                      >
+                        {cardSend.reviewingEdit ? "Reviewing..." : "Review my edit"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 rounded-full bg-[#5B7A52] text-sm text-white hover:bg-[#476242]"
+                        disabled={cardSend.sending || cardSend.reviewingEdit || !cardSend.reviewed}
+                        onClick={() => {
+                          if (!cardSend.reviewed) return;
+                          void finishSend(cardSend, cardSend.reviewed, proposalMessageText(p), false, true);
+                        }}
+                      >
+                        Send without another review
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                {(outgoing === "send_failed" || outgoing === "transmission_uncertain") && (p.send_error ?? "").trim() ? (
+                  <p className="text-sm text-[#C3442D]" data-testid="outgoing-send-error">
+                    {p.send_error}
+                    {outgoing === "transmission_uncertain"
+                      ? " Confirm whether the provider accepted this message before sending again."
+                      : " You can retry this same message."}
+                  </p>
+                ) : null}
+                {savedMessageId && !historical ? (
+                  <SageOriginalMessage
+                    messageId={savedMessageId}
+                    own
+                    label={originalActionLabel(0, 1, sentMessage ? "sent" : "original")}
+                  />
+                ) : null}
+                {!done && cardSend?.index === idx && cardSend.error ? (
+                  <p className={cn("text-sm", cardSend.reviewed?.review.status === "no_message" ? "text-[#5C6568]" : "text-[#C3442D]")}>
+                    {cardSend.error}
+                  </p>
+                ) : null}
+                {heldMessage && !historical ? (
+                  <p className="text-[13px] leading-5 text-[#5C6568]" data-testid="proposal-review-elsewhere">
+                    Nothing is sent from here. Open Sage Chats to review this message and send it.
+                  </p>
+                ) : null}
+                {!suppressActions && !done && !historical && !heldMessage ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {sendable && !historicalSendBlocked ? (
+                      <button
+                        type="button"
+                        disabled={rowBusy || (cardSend?.index === idx && (cardSend.sending || cardSend.reviewingEdit))}
+                        className="inline-flex h-8 items-center justify-center rounded-full bg-[#7B9E87] px-3 text-sm font-medium text-white hover:bg-[#6A8A78] disabled:cursor-not-allowed disabled:opacity-40"
+                        onClick={() => requestAgree([idx])}
+                      >
+                        {cardSend?.index === idx && cardSend.sending ? "Sending…" : outgoingPrimaryAction(p)}
+                      </button>
+                    ) : null}
+                    {isRevisable(p) && onRevise ? (
+                      <button
+                        type="button"
+                        disabled={rowBusy}
+                        className="inline-flex h-8 items-center justify-center rounded-full border border-[#E8E4DC] bg-white px-3 text-sm font-medium text-[#2D3436] hover:bg-[#F7F5F1] disabled:opacity-40"
+                        onClick={() => onRevise(idx, p)}
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={rowBusy}
+                      className="inline-flex h-8 items-center justify-center rounded-full border border-[#E8E4DC] bg-white px-3 text-sm font-medium text-[#2D3436] hover:bg-[#F7F5F1] disabled:opacity-40"
+                      onClick={() => onDismiss([idx])}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          }
 
           return (
             <li

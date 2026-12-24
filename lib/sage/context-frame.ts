@@ -24,6 +24,7 @@ import {
 } from "@/lib/sage/open-task";
 import type { GroundedIn } from "@/lib/sage/task-objective";
 import { focusKindOf } from "@/lib/sage/working-memory";
+import type { SagePersonalizationContext } from "@/lib/sage/personalization";
 
 export type Speaker = "parent" | "sage" | "coparent";
 
@@ -133,6 +134,8 @@ export type ContextFrame = {
   capabilities: readonly ActionKind[];
   /** Present only when Civil Communicator is the selected platform. */
   civilCommunicatorGuidance?: string | null;
+  /** Private preferences for this parent. Never copied into an outgoing message. */
+  personalization?: SagePersonalizationContext | null;
 };
 
 export type BuildContextFrameInput = {
@@ -146,6 +149,7 @@ export type BuildContextFrameInput = {
   conversation?: ConversationContext | null;
   children?: KnownChild[];
   coparents?: KnownCoparent[];
+  personalization?: SagePersonalizationContext | null;
 };
 
 function firstName(name: string): string {
@@ -247,6 +251,7 @@ export function buildContextFrame(input: BuildContextFrameInput): ContextFrame {
     openTasks,
     establishedObjectives: establishedMessageObjectives(openTasks),
     capabilities: SESSION_CAPABILITIES,
+    personalization: input.personalization ?? null,
   };
 }
 

@@ -11,6 +11,12 @@
 
 import type { ConversationContext } from "@/lib/sage/conversation-context";
 import { relationshipVoiceLines } from "@/lib/sage/relationship-voice";
+import {
+  formatPersonalizationBlock,
+  workflowForTurn,
+  type PersonalizationWorkflow,
+  type SagePersonalizationContext,
+} from "@/lib/sage/personalization";
 
 export type ConversationTurn = { role: "parent" | "sage"; text: string };
 
@@ -28,6 +34,8 @@ export type ConversationPacket = {
   children: string[];
   /** Other parents on the case, already resolved by membership. Names are not included. */
   otherParentCount: number;
+  /** Private guidance for this parent. Never copied into an outgoing message. */
+  personalizationLines: string[];
 };
 
 export type TaskTurnReading = "answers_pending_question" | "other";
@@ -80,6 +88,8 @@ export function buildConversationPacket(input: {
   conversation?: ConversationContext | null;
   children?: { name: string }[];
   coparents?: { name: string }[];
+  personalization?: SagePersonalizationContext | null;
+  workflow?: PersonalizationWorkflow;
 }): ConversationPacket {
   const memory = input.conversation?.memory ?? null;
   const question = memory?.clarification?.question?.trim() ?? "";
@@ -103,6 +113,12 @@ export function buildConversationPacket(input: {
       .filter(Boolean)
       .slice(0, 6),
     otherParentCount: (input.coparents ?? []).length,
+    personalizationLines: input.personalization
+      ? formatPersonalizationBlock(
+          input.personalization,
+          input.workflow ?? workflowForTurn(input.message)
+        ).split("\n")
+      : [],
   };
 }
 
@@ -133,6 +149,7 @@ function packetText(packet: ConversationPacket): string {
       packet.completed.map((item) => `${item.kind}${item.title ? `: ${item.title}` : ""}`)
     ),
     block("PARENT_MESSAGE", [packet.message]),
+    ...(packet.personalizationLines.length > 0 ? [packet.personalizationLines.join("\n")] : []),
   ].join("\n");
 }
 

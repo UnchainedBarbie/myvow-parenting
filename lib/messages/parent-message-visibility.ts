@@ -86,12 +86,16 @@ export function presentMessageForViewer(
           : "incoming";
   if (direction === "outgoing") return { show: true, direction };
   const status = (message.delivery_status ?? "").trim().toLowerCase();
+  // A received incoming communication stays visible even if a private hold was stored earlier.
+  if (stored === "incoming" || status === "buffered" || (status === "pending" && !senderId)) {
+    return { show: status !== "blocked", direction };
+  }
   if (
-    status === "buffered" ||
     status === "pending" ||
     status === "sending" ||
     status === "send_failed" ||
-    status === "transmission_uncertain"
+    status === "transmission_uncertain" ||
+    status === "scheduled"
   ) {
     return { show: false, direction };
   }
@@ -103,7 +107,7 @@ export function presentMessageForViewer(
   ) {
     return { show: true, direction };
   }
-  if (stored === "incoming" && !status) return { show: false, direction };
+  if (stored === "incoming" && !status) return { show: true, direction };
   return { show: Boolean(message.delivered_at), direction };
 }
 

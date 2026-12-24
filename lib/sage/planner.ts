@@ -27,6 +27,7 @@ import {
   inboundExpenseKind,
 } from "@/lib/sage/inbound-expense";
 import { isParentFacingQuestion } from "@/lib/sage/proposal-kind";
+import { formatPersonalizationBlock, outgoingContainsPrivateVow } from "@/lib/sage/personalization";
 
 const SAGE_MODEL = "claude-sonnet-4-6";
 
@@ -61,6 +62,8 @@ export type PlanContext = {
   outbound_sources?: string;
   /** Present only when Civil Communicator is the selected platform. */
   civil_communicator_guidance?: string | null;
+  /** Private preferences for the viewing parent. Never copied into the outgoing body. */
+  personalization?: import("@/lib/sage/personalization").SagePersonalizationContext | null;
   /** Set when the co-parent asked for a time, date, place, or amount. */
   detail_request?: {
     question: string;
@@ -428,7 +431,11 @@ State only facts from the allowed sources. Do not supply a time, date, place, am
 ${recordLine}
 Context summary: ${ctx.summary}
 Item type: ${ctx.item_type}
-Domain: ${ctx.domain}`;
+Domain: ${ctx.domain}${
+    ctx.personalization
+      ? `\n${formatPersonalizationBlock(ctx.personalization, "outgoing_draft")}`
+      : ""
+  }`;
 }
 
 type RetainFacts = {
@@ -460,17 +467,29 @@ function draftProblems(
 async function draftCheckedOutbound(
   userPrompt: string,
   sources: string,
-  opts?: { retain?: RetainFacts; userAsked?: string; civilCommunicatorGuidance?: string | null }
+  opts?: {
+    retain?: RetainFacts;
+    userAsked?: string;
+    civilCommunicatorGuidance?: string | null;
+    personalization?: PlanContext["personalization"];
+  }
 ): Promise<string> {
   const allowed = sources.trim() || "(none)";
   const userAsked = opts?.userAsked ?? "";
-  const guidance = (opts as { civilCommunicatorGuidance?: string | null } | undefined)?.civilCommunicatorGuidance;
+  const guidance = opts?.civilCommunicatorGuidance;
   const base = `${userPrompt}${
     guidance ? `\n\nCivil Communicator drafting considerations:\n${guidance}` : ""
   }\n\nAllowed sources (the only facts you may use):\n${allowed}`;
   const firstRaw = await callAnthropicDraft(base, OUTBOUND_DRAFT_SYSTEM);
   const first = firstRaw ? conciseOutboundBody(firstRaw, userAsked) : null;
-  const firstMissing = first ? draftProblems(first, sources, opts?.retain, userAsked) : null;
+  const firstMissing = first
+    ? [
+        ...draftProblems(first, sources, opts?.retain, userAsked),
+        ...(opts?.personalization && outgoingContainsPrivateVow(first, opts.personalization.vows)
+          ? ["private vow"]
+          : []),
+      ]
+    : null;
   if (first && firstMissing && firstMissing.length === 0) return first;
   if (first && firstMissing && firstMissing.length > 0) {
     console.error("[sage/outbound] draft rejected", {
@@ -486,7 +505,14 @@ async function draftCheckedOutbound(
       : `${base}\n\nThe previous draft was rejected: ${firstMissing?.join("; ")}. Keep every fact already in the current draft unless the user retracted it, and add the new fact. An arrival time does not replace a start time. No exclamation points. No "actually", "just a heads-up", "just so you know", or "FYI". Write declarative sentences. If a requested detail is missing from the sources, say only that you will confirm and follow up.`;
   const secondRaw = await callAnthropicDraft(retryPrompt, OUTBOUND_DRAFT_SYSTEM);
   const second = secondRaw ? conciseOutboundBody(secondRaw, userAsked) : null;
-  const secondMissing = second ? draftProblems(second, sources, opts?.retain, userAsked) : null;
+  const secondMissing = second
+    ? [
+        ...draftProblems(second, sources, opts?.retain, userAsked),
+        ...(opts?.personalization && outgoingContainsPrivateVow(second, opts.personalization.vows)
+          ? ["private vow"]
+          : []),
+      ]
+    : null;
   if (second && secondMissing && secondMissing.length === 0) return second;
   const obligationRemains = (secondMissing ?? firstMissing ?? []).some(isObligationProblem);
   if (obligationRemains) {
@@ -548,6 +574,7 @@ Unclear dates: ${ctx.resolved_dates
   if (outbound) {
     return draftCheckedOutbound(userPrompt, ctx.outbound_sources ?? "", {
       civilCommunicatorGuidance: ctx.civil_communicator_guidance,
+      personalization: ctx.personalization,
     });
   }
   const first = await callAnthropicDraft(userPrompt, DRAFT_SYSTEM);
@@ -582,6 +609,7 @@ export async function redraftMessage(params: {
   /** Set when a review was unavailable. A rejection does not set this; the draft is not returned. */
   validation?: { current: "unreviewed" | "verified" | "unverified" };
   civilCommunicatorGuidance?: string | null;
+  personalization?: PlanContext["personalization"];
 }): Promise<string | null> {
   const parentFacingClarification = isParentFacingQuestion(
     { type: params.proposalType, audience: params.audience },
@@ -609,7 +637,9 @@ ${event}
 Context summary: ${params.summary}
 QUESTION: ${objective?.question || "(use the user guidance)"}
 PRIVATE: ${objective?.outcome || ""}
-CONSTRAINTS: ${(objective?.private_constraints ?? []).join("; ")}
+CONSTRAINTS: ${(objective?.private_constraints ?? []).join("; ")}${
+    params.personalization ? `\n${formatPersonalizationBlock(params.personalization, "outgoing_draft")}` : ""
+  }
 FACTS: ${(objective?.facts ?? []).map((fact) => fact.text).join("\n")}
 EVIDENCE: ${(objective?.evidence_refs ?? []).join(", ")}
 REJECTED: ${(objective?.rejected ?? []).join("\n")}
@@ -640,13 +670,14 @@ User guidance: ${guidance}`;
       retain,
       userAsked: guidance,
       civilCommunicatorGuidance: params.civilCommunicatorGuidance,
+      personalization: params.personalization,
     })
   );
   if (drafted && draftNeedsCorrection(drafted, objective)) {
     const corrected = inRegister(await draftCheckedOutbound(
       `${userPrompt}\nThe previous attempt missed the parent's point or copied PRIVATE or REJECTED. If the current draft is notice of a known fact, keep the statement, deadline, and invitation, and change only the named detail. Otherwise ask QUESTION. Do not paraphrase the previous attempt. Do not copy private strategy.`,
       sources,
-      { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance }
+      { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance, personalization: params.personalization }
     ));
     if (corrected && !draftNeedsCorrection(corrected, objective)) drafted = corrected;
   }
@@ -670,7 +701,7 @@ User guidance: ${guidance}`;
         const repaired = await draftCheckedOutbound(
           `${userPrompt}\nThe draft did not fulfill the parent's request. If the current draft is notice of a known fact, keep the statement, the deadline, and the invitation to object, and change only the detail that was wrong. Otherwise ask this question instead: ${question}\nDo not paraphrase the previous attempt. Do not copy private strategy.`,
           sources,
-          { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance }
+          { retain, userAsked: guidance, civilCommunicatorGuidance: params.civilCommunicatorGuidance, personalization: params.personalization }
         );
         return repaired ? applyMessageRegister(repaired, guidance, params.currentDraft) : null;
       },

@@ -144,14 +144,14 @@ function main() {
       { sender_id: null, direction: "incoming", delivery_status: "pending", delivered_at: null },
       kevin.userId
     ).show,
-    false
+    true
   );
   assert.equal(
     presentMessageForViewer(
       { sender_id: null, direction: "incoming", delivery_status: "buffered", delivered_at: null },
       kevin.userId
     ).show,
-    false
+    true
   );
 
   const kevinSent = {

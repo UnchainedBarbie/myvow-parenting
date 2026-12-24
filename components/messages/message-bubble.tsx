@@ -44,11 +44,11 @@ export function MessageBubble({
   const isEmergency = message.is_emergency === true;
 
   function emergencyReasonLabel(type: string | null | undefined): string {
-    if (!type) return "Emergency";
-    if (type === "medical") return "Medical emergency";
-    if (type === "safety") return "Safety concern";
-    if (type === "logistics") return "Time-sensitive logistics";
-    return "Emergency";
+    if (!type) return "Urgent";
+    if (type === "medical") return "Medical";
+    if (type === "safety") return "Safety";
+    if (type === "logistics") return "Time-sensitive";
+    return "Urgent";
   }
 
   return (
@@ -60,7 +60,7 @@ export function MessageBubble({
     >
       {isEmergency && (
         <div className="text-[10px] font-medium text-[#B7791F]">
-          Emergency · {emergencyReasonLabel(message.emergency_type)}
+          Urgent · {emergencyReasonLabel(message.emergency_type)}
         </div>
       )}
       <div

@@ -19,6 +19,7 @@ import {
 } from "@/lib/sage/document-records";
 import type { DocumentProposalState } from "@/lib/sage/document-intent";
 import { loadKnownCoparents } from "@/lib/sage/known-coparents";
+import { loadSagePersonalizationContext } from "@/lib/sage/personalization-store";
 import {
   formatConversationContext,
   loadConversationContext,
@@ -1077,6 +1078,7 @@ export async function POST(request: NextRequest) {
           );
           const coparents = await loadKnownCoparents(admin, caseId, user.id);
           const calendarContext = await loadCalendarContext(admin, caseId, user.id);
+          const personalization = await loadSagePersonalizationContext(admin, user.id, caseId);
           const draftContext = sessionId
             ? await loadDraftContext(admin, sessionId, user.id, trimmed)
             : { recentTurns: [], parentContext: [] };
@@ -1108,6 +1110,7 @@ export async function POST(request: NextRequest) {
             sessionId: sessionId ?? null,
             analysisFiles: analysis?.files,
             loadAnalysisBytes: analysis?.loadBytes,
+            personalization,
           });
           if (sessionId && clearMessageObjective?.taskId) {
             await clearStoredMessageObjective({

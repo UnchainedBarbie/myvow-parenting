@@ -22,6 +22,11 @@ import {
   expenseReminderNotice,
   inboundExpenseKind,
 } from "@/lib/sage/inbound-expense";
+import {
+  briefingPersonalizationNote,
+  formatPersonalizationBlock,
+  type SagePersonalizationContext,
+} from "@/lib/sage/personalization";
 
 export const INTENTION_KINDS = [
   "decision_input",
@@ -97,8 +102,13 @@ export const READING_SYSTEM_PROMPT = [
   "responseOptions are two to four short ways the recipient could answer. They are options, not drafted messages.",
 ].join(" ");
 
-export function readingUserMessage(ctx: IncomingContext): string {
-  return formatIncomingContext(ctx);
+export function readingUserMessage(
+  ctx: IncomingContext,
+  personalization?: SagePersonalizationContext | null
+): string {
+  const body = formatIncomingContext(ctx);
+  if (!personalization) return body;
+  return `${body}\n\n${formatPersonalizationBlock(personalization, "incoming_briefing")}`;
 }
 
 function parseJson(raw: string): unknown {
@@ -198,11 +208,12 @@ async function completeWithModel(system: string, user: string): Promise<string> 
 /** Null when the model is unavailable or returns nothing usable. Callers keep their existing behavior. */
 export async function readIncomingCommunication(
   ctx: IncomingContext,
-  complete: CompleteReading = completeWithModel
+  complete: CompleteReading = completeWithModel,
+  personalization?: SagePersonalizationContext | null
 ): Promise<CommunicationReading | null> {
   if (!ctx.text.trim() && ctx.attachments.length === 0) return null;
   try {
-    return normalizeReading(await complete(READING_SYSTEM_PROMPT, readingUserMessage(ctx)), ctx);
+    return normalizeReading(await complete(READING_SYSTEM_PROMPT, readingUserMessage(ctx, personalization)), ctx);
   } catch {
     console.error("[sage/communication-reading] read failed");
     return null;
@@ -281,7 +292,11 @@ function sameWords(left: string, right: string): boolean {
  * The sender's unsent draft already says nothing is sent until they choose Approve & Send. This view is a
  * message that was delivered, so that line is not repeated here.
  */
-export function composeBriefing(reading: CommunicationReading, ctx: IncomingContext): string {
+export function composeBriefing(
+  reading: CommunicationReading,
+  ctx: IncomingContext,
+  personalization?: SagePersonalizationContext | null
+): string {
   const parts: string[] = [];
   const notice = isPlanNotice(ctx.text);
   const expenseReminder = inboundExpenseKind(ctx.text) === "reminder";
@@ -333,6 +348,10 @@ export function composeBriefing(reading: CommunicationReading, ctx: IncomingCont
   } else if (readingNeedsAttention(reading)) {
     parts.push("What would you like to say? I will not assume an answer you have not given.");
   }
+  if (personalization) {
+    const note = briefingPersonalizationNote(personalization, readingNeedsAttention(reading) || notice);
+    if (note) parts.push(note);
+  }
   return parts.join(" ");
 }
 
@@ -348,9 +367,10 @@ export function inboundNarration(input: {
   ctx: IncomingContext | null;
   replyReady: boolean;
   fallback: string;
+  personalization?: SagePersonalizationContext | null;
 }): string {
   if (!input.reading || !input.ctx) return input.fallback;
-  return composeBriefing(input.reading, input.ctx);
+  return composeBriefing(input.reading, input.ctx, input.personalization);
 }
 
 /** Rebuilds a stored reading so later turns reuse it without another model call. */

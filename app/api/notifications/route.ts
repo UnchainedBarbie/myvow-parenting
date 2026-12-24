@@ -28,12 +28,21 @@ export async function GET(request: NextRequest) {
     }
 
     const admin = getServiceRoleClient();
-    const { data, error } = await admin
+    let listed = await admin
       .from("parent_notifications")
-      .select("id, type, title, message, priority, read, created_at")
+      .select("id, type, title, message, priority, read, created_at, deferred_until, hold_reason")
       .eq("user_id", user.id)
       .order("read", { ascending: true })
       .order("created_at", { ascending: false });
+    if (listed.error && /deferred_until|hold_reason/.test(listed.error.message)) {
+      listed = (await admin
+        .from("parent_notifications")
+        .select("id, type, title, message, priority, read, created_at")
+        .eq("user_id", user.id)
+        .order("read", { ascending: true })
+        .order("created_at", { ascending: false })) as typeof listed;
+    }
+    const { data, error } = listed;
 
     if (error) {
       return NextResponse.json(
@@ -42,9 +51,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const notifications = (data ?? []) as (ParentNotificationRow & {
+    const now = Date.now();
+    const notifications = ((data ?? []) as (ParentNotificationRow & {
       priority?: string | null;
-    })[];
+      deferred_until?: string | null;
+      hold_reason?: string | null;
+    })[]).filter((notice) => {
+      const until = (notice.deferred_until ?? "").trim();
+      return !until || Date.parse(until) <= now;
+    });
     const eventIds = Array.from(
       new Set(
         notifications

@@ -31,6 +31,7 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
   const [isEmergency, setIsEmergency] = useState(false);
   const [emergencyReason, setEmergencyReason] = useState("");
   const [emergencyNote, setEmergencyNote] = useState("");
+  const [scheduledNotice, setScheduledNotice] = useState<string | null>(null);
 
   async function handleGetDraft() {
     if (!intent.trim() || loading) return;
@@ -63,7 +64,7 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
     if (!reviewed || !review || sending) return;
     setError(null);
     if (isEmergency && (!emergencyReason || !emergencyNote.trim())) {
-      setError("For emergency messages, select a reason and add a brief description.");
+      setError("For an urgent child-related message, select a reason and add a brief description.");
       return;
     }
     setSending(true);
@@ -92,6 +93,11 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
       setIsEmergency(false);
       setEmergencyReason("");
       setEmergencyNote("");
+      if (data.scheduled && data.scheduled_send_at) {
+        setScheduledNotice(`Earliest send time ${new Date(data.scheduled_send_at).toLocaleString()}. You can cancel it in Settings until sending begins. During the pilot, transmission may start later than that time.`);
+      } else {
+        setScheduledNotice(null);
+      }
       onSent?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -125,6 +131,7 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
 
   return (
     <div className="border-t border-border bg-background-secondary p-4 space-y-3">
+      {scheduledNotice ? <p className="text-[13px] text-[#5C6568]">{scheduledNotice}</p> : null}
       <Textarea
         placeholder="Type what you want to say… We'll help make it calm and clear."
         value={intent}
@@ -162,7 +169,7 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
             }}
             className="h-3 w-3 rounded border-border"
           />
-          <span className="text-[#D4A843]">Emergency message</span>
+          <span className="text-[#D4A843]">Urgent child-related communication</span>
         </label>
         {isEmergency && (
           <div className="mt-1 space-y-1">
@@ -173,8 +180,8 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
                 className="h-8 w-full sm:w-48 rounded-md border border-border bg-background px-2 text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-[#7C8B6E]"
               >
                 <option value="">Reason</option>
-                <option value="medical">Medical emergency</option>
-                <option value="safety">Safety concern</option>
+                <option value="medical">Medical</option>
+                <option value="safety">Safety</option>
                 <option value="logistics">Time-sensitive logistics</option>
               </select>
               <input
@@ -185,6 +192,9 @@ export function ComposeBar({ caseId, onSent }: ComposeBarProps) {
                 className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground placeholder:text-[#B0A899] focus:outline-none focus:ring-1 focus:ring-[#7C8B6E]"
               />
             </div>
+            <p className="text-[13px] text-[#5C6568]">
+              Review and approval are still required. MyVow is not an emergency response service.
+            </p>
           </div>
         )}
       </div>

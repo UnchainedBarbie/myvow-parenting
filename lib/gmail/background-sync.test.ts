@@ -42,6 +42,8 @@ assert.equal(vercel.crons, undefined, "legacy Cron Jobs cannot deploy a sub-dail
 assert.equal(vercel.schedules?.["gmail-sync"]?.path, "/api/cron/gmail-sync");
 assert.equal(vercel.schedules?.["gmail-sync"]?.schedule, "*/15 * * * *");
 assert.equal(vercel.schedules?.["gmail-sync"]?.requestMethod, "GET");
+assert.equal(Object.keys(vercel.schedules ?? {}).length, 1);
+assert.equal(vercel.schedules?.["communication-maintenance"], undefined);
 
 const cronRoute = readFileSync(join(root, "app/api/cron/gmail-sync/route.ts"), "utf8");
 assert.match(cronRoute, /cronRequestAuthorized/);
@@ -59,7 +61,9 @@ const manual = readFileSync(join(root, "app/api/gmail/sync/route.ts"), "utf8");
 assert.match(manual, /syncGmailConnectionLocked/);
 
 const settings = readFileSync(join(root, "components/settings/communication-channels.tsx"), "utf8");
-assert.match(settings, /Sync authorized mail/);
-assert.match(settings, /synchronizes automatically/);
+assert.match(settings, /Check Now/);
+assert.match(settings, /Automatic mail checking/);
+assert.match(settings, /\/api\/gmail\/sync/);
+assert.equal(settings.includes("sendApprovedGmailMessage"), false);
 
 console.log("gmail background sync tests passed");

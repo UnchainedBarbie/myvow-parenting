@@ -93,13 +93,26 @@ export function classifyCommunication(input: {
   senderIsParent: boolean;
   selfForward: boolean;
   sageOrJournal: boolean;
+  direction?: string | null;
 }): { include: boolean; exclusion: ExchangeExclusion | null } {
   if (input.sageOrJournal) return { include: false, exclusion: "sage" };
   if (input.selfForward) return { include: false, exclusion: "self_forward" };
-  const passed = passedStatus(input.status, input.deliveryStatus, input.deliveredAt);
+  const incoming = (input.direction ?? "").trim().toLowerCase() === "incoming";
+  const passed = incoming
+    ? receivedIncoming(input.status, input.deliveryStatus)
+    : passedStatus(input.status, input.deliveryStatus, input.deliveredAt);
   if (!passed) return { include: false, exclusion: "draft" };
   if (!input.senderIsParent) return { include: false, exclusion: "third_party" };
   return { include: true, exclusion: null };
+}
+
+/** Incoming receipt is not decided by private holds, notification timing, or whether Messages was opened. */
+function receivedIncoming(status: string | null, deliveryStatus: string | null): boolean {
+  const current = (status ?? "").toLowerCase();
+  if (["draft", "pending_approval", "ai_processing", "failed"].includes(current)) return false;
+  const delivery = (deliveryStatus ?? "").toLowerCase();
+  if (delivery === "blocked" || delivery === "send_failed" || delivery === "transmission_uncertain") return false;
+  return true;
 }
 
 function passedStatus(status: string | null, deliveryStatus: string | null, deliveredAt: string | null): boolean {
@@ -112,7 +125,8 @@ function passedStatus(status: string | null, deliveryStatus: string | null, deli
     delivery === "buffered" ||
     delivery === "blocked" ||
     delivery === "send_failed" ||
-    delivery === "transmission_uncertain"
+    delivery === "transmission_uncertain" ||
+    delivery === "scheduled"
   ) {
     return false;
   }

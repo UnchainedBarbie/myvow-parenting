@@ -31,6 +31,14 @@ import {
 } from "@/lib/messages/reply-recipient";
 import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
 import { outgoingLifecycle, transmissionStarted } from "@/lib/messages/outgoing-lifecycle";
+import { ordinarySendBlocked } from "@/lib/communication/send-restrictions";
+import {
+  cancelScheduledSend,
+  loadSendingDelayMinutes,
+  scheduleApprovedSend,
+  supersedeScheduledSend,
+} from "@/lib/communication/scheduled-sends";
+import { parentMarkedUrgent } from "@/lib/communication/urgent";
 import { reviewGate, reviewGateFailure } from "@/lib/messages/review-receipt";
 import { attachmentIntent, type AttachmentOutcome } from "@/lib/messages/send-safety";
 import { waitUntil } from "@vercel/functions";
@@ -107,6 +115,7 @@ type PlanProposal = {
   delivered_at?: string | null;
   send_claim_at?: string;
   transmission_status?: string | null;
+  scheduled_send_at?: string | null;
   send_error?: string | null;
   sending_channel?: string | null;
   sending_address?: string | null;
@@ -422,6 +431,7 @@ export async function POST(req: NextRequest) {
       acknowledge_attachment_omission?: unknown;
       conversation_id?: unknown;
       email_thread_id?: unknown;
+      urgent?: unknown;
     } | null;
 
     const id = body?.id ? String(body.id) : "";
@@ -509,6 +519,26 @@ export async function POST(req: NextRequest) {
           { success: false, error: "already sent, cannot revise" },
           { status: 400 }
         );
+      }
+      if (p.type === "reply_coparent") {
+        const { data: openSend } = await admin
+          .from("scheduled_outgoing_sends")
+          .select("id, status")
+          .eq("user_id", user.id)
+          .eq("sage_item_id", id)
+          .eq("proposal_index", idx)
+          .in("status", ["scheduled", "held", "sending"])
+          .maybeSingle();
+        const open = openSend as { id?: string; status?: string } | null;
+        if (open?.status === "sending") {
+          return NextResponse.json(
+            { success: false, error: "Sending has started, so this message cannot be edited." },
+            { status: 409 }
+          );
+        }
+        if (open?.id) {
+          await supersedeScheduledSend(admin, { userId: user.id, id: open.id });
+        }
       }
       const revised = reviseProposal(proposals, idx, { revised_text: revisedText });
       if (!revised) {
@@ -790,6 +820,9 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
+        if (p.type === "reply_coparent") {
+          await cancelScheduledSend(admin, { userId: user.id, sageItemId: id, proposalIndex: idx });
+        }
         const wasWaivedAsk =
           p.type === "ask_clarification" && p.status === "waived_by_user";
         const next: PlanProposal = { ...p };
@@ -798,6 +831,7 @@ export async function POST(req: NextRequest) {
         delete next.chosen_date;
         delete next.status;
         delete next.waived_at;
+        delete next.scheduled_send_at;
         proposals[idx] = next;
         settleOwnQuestions(proposals, idx, "undone", row as { item_type?: string | null; source_type?: string | null }, now);
         if (wasWaivedAsk) undidWaivedAskClarification = true;
@@ -970,6 +1004,64 @@ export async function POST(req: NextRequest) {
           console.warn(`[sage-inbox] sent edited text without another review user_id=${user.id}`);
         }
         const sendBody = reviewedText;
+        const urgent = parentMarkedUrgent(body?.urgent);
+        const blocked = await ordinarySendBlocked(admin, {
+          userId: user.id,
+          conversationId: conversationIdForSend || null,
+          urgent,
+        });
+        if (blocked) {
+          return NextResponse.json({ success: false, error: blocked }, { status: 403 });
+        }
+        const delayMinutes = urgent ? 0 : await loadSendingDelayMinutes(admin, user.id);
+        if (delayMinutes > 0) {
+          const scheduled = await scheduleApprovedSend(admin, {
+            userId: user.id,
+            caseId,
+            sageItemId: id,
+            proposalIndex: idx,
+            proposalId: (p.id ?? "").trim() || null,
+            approvedText: sendBody,
+            recipientEmail,
+            routingEmail,
+            subject: (p.subject ?? "").trim() || null,
+            conversationId: conversationIdForSend || null,
+            emailThreadId:
+              (prepared?.civil_reply_message_id ?? "").trim() ||
+              (typeof body?.email_thread_id === "string" ? body.email_thread_id : null),
+            sendingChannel: channel.channel,
+            communicationPlatform: prepared?.communication_platform ?? null,
+            sendAttemptId: `${id}-${idx}-${Date.now()}`,
+            reviewReceipt: typeof reviewedFor?.receipt === "string" ? reviewedFor.receipt : null,
+            reviewStatus: gate.status,
+            approvalSource: "sage",
+            delayMinutes,
+          });
+          if ("error" in scheduled) {
+            return NextResponse.json({ success: false, error: scheduled.error }, { status: 500 });
+          }
+          proposals[idx] = {
+            ...p,
+            ...(sendBody !== draftBody ? { revised_text: sendBody } : {}),
+            approved: true,
+            approved_at: p.approved_at ?? new Date().toISOString(),
+            review_status: gate.status,
+            transmission_status: "approved",
+            scheduled_send_at: scheduled.scheduledFor,
+            recipient_email: recipientEmail,
+          };
+          await admin
+            .from("sage_items")
+            .update({ plan: { ...plan, proposals } })
+            .eq("id", id)
+            .eq("visible_to", user.id);
+          return NextResponse.json({
+            success: true,
+            scheduled: true,
+            scheduled_send_at: scheduled.scheduledFor,
+            plan: await planForClient(admin, user.id, row as { case_id?: string | null; source_type?: string | null; source_id?: string | null }, { ...plan, proposals }),
+          });
+        }
         const withExactText: PlanProposal = {
           ...p,
           ...(sendBody !== draftBody ? { revised_text: sendBody } : {}),
@@ -1040,6 +1132,7 @@ export async function POST(req: NextRequest) {
           proposalId: (p.id ?? "").trim() || null,
           attachment: attachmentIntent(p),
           acknowledgeAttachmentOmission: body?.acknowledge_attachment_omission === true,
+          urgent: parentMarkedUrgent(body?.urgent),
           runInBackground: (task) => waitUntil(task),
         });
         if (!sent.ok) {

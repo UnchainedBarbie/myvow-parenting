@@ -156,6 +156,30 @@ assert.equal(
 );
 assert.equal(
   classifyCommunication({
+    status: "pending",
+    deliveryStatus: "buffered",
+    deliveredAt: null,
+    senderIsParent: true,
+    selfForward: false,
+    sageOrJournal: false,
+    direction: "incoming",
+  }).include,
+  true
+);
+assert.equal(
+  classifyCommunication({
+    status: "pending",
+    deliveryStatus: "pending",
+    deliveredAt: null,
+    senderIsParent: true,
+    selfForward: false,
+    sageOrJournal: false,
+    direction: "outgoing",
+  }).include,
+  false
+);
+assert.equal(
+  classifyCommunication({
     status: "sent",
     deliveryStatus: "delivered",
     deliveredAt: "2026-03-01T18:00:00.000Z",

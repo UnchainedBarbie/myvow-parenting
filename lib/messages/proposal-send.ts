@@ -16,6 +16,7 @@ export type ProposalSendRequest = {
     edit_unreviewed_ack?: true;
   };
   acknowledgeAttachmentOmission: boolean;
+  urgent?: boolean;
 };
 
 export type SendOutcome =
@@ -105,6 +106,7 @@ export function buildProposalSendRequest(input: {
   acknowledgeAttachmentOmission?: boolean;
   /** The parent chose to send an edit Sage has not read. */
   editUnreviewedAck?: boolean;
+  urgent?: boolean;
 }): ProposalSendRequest {
   const proof = reviewProofForSend(input.reviewed, { editUnreviewedAck: input.editUnreviewedAck });
   return {
@@ -114,6 +116,7 @@ export function buildProposalSendRequest(input: {
       ...proof,
     },
     acknowledgeAttachmentOmission: input.acknowledgeAttachmentOmission === true,
+    urgent: input.urgent === true,
   };
 }
 
@@ -130,6 +133,7 @@ export function sendRequestFields(send: ProposalSendRequest | undefined): Record
       edit_unreviewed_ack: m.edit_unreviewed_ack === true,
     },
     ...(send.acknowledgeAttachmentOmission ? { acknowledge_attachment_omission: true } : {}),
+    ...(send.urgent ? { urgent: true } : {}),
   };
 }
 

@@ -39,6 +39,7 @@ import {
   usableOutboundBody,
 } from "@/lib/sage/outbound-facts";
 import { draftExposesPrivateStrategy, draftMissesIntendedQuestion, questionCoverage, type GroundedIn } from "@/lib/sage/task-objective";
+import { formatPersonalizationBlock, outgoingContainsPrivateVow } from "@/lib/sage/personalization";
 
 export type ConversationActionModel = {
   interpret: (frame: ContextFrame) => Promise<ActionInterpretation | null>;
@@ -163,6 +164,9 @@ export function interpretRequestBody(frame: ContextFrame) {
             frame.openProposals.some((work) => work.kind === "calendar") ? "open calendar card" : "",
           ].filter(Boolean)),
           block("PARENT_REQUEST", [frame.requestText]),
+          ...(frame.personalization
+            ? [formatPersonalizationBlock(frame.personalization, "communication_planning")]
+            : []),
           "Interpret this request against the conversation.",
         ].join("\n"),
       },
@@ -212,6 +216,9 @@ export function draftRequestBody(frame: ContextFrame) {
           block("PARENT_REQUEST", [frame.requestText]),
           ...(frame.civilCommunicatorGuidance
             ? [block("CIVIL_COMMUNICATOR", frame.civilCommunicatorGuidance.split("\n"))]
+            : []),
+          ...(frame.personalization
+            ? [formatPersonalizationBlock(frame.personalization, "outgoing_draft")]
             : []),
           frame.revisingDraft
             ? "Revise CURRENT_DRAFT. Keep the recipient and the purpose. Apply PARENT_REQUEST. State a known fact, then invite a correction. Do not open with a question unless the parent lacks a fact only the co-parent has. Do not add a greeting, a softener, or a hedge. Do not claim a record was checked."
@@ -408,7 +415,11 @@ export function anthropicConversationActionModel(): ConversationActionModel {
           guidance = null;
         }
       }
-      return cleanDraft(await completeText(draftRequestBody({ ...frame, civilCommunicatorGuidance: guidance })));
+      const drafted = cleanDraft(await completeText(draftRequestBody({ ...frame, civilCommunicatorGuidance: guidance })));
+      if (drafted && frame.personalization && outgoingContainsPrivateVow(drafted, frame.personalization.vows)) {
+        return null;
+      }
+      return drafted;
     },
     evaluateFidelity: (input) => fidelity.evaluate(input),
   };

@@ -39,6 +39,7 @@ export type SageProposal = {
   send_claim_at?: string | null;
   /** draft, approved, sending, sent, send_failed, or transmission_uncertain. */
   transmission_status?: string | null;
+  scheduled_send_at?: string | null;
   send_error?: string | null;
   sending_channel?: string | null;
   sending_address?: string | null;

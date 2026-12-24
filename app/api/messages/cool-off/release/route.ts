@@ -1,12 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
+import { expireElapsedCoolOffs } from "@/lib/communication/cool-off";
+import { releaseHeldNotificationsForUser } from "@/lib/communication/notification-hold";
 
 /**
- * Release buffered messages for the current user when their cool-off has ended.
- * Call on app load and on an interval (e.g. every 60s) so messages appear after cool-off.
- * Does not expose cool-off to the other parent; only updates delivery_status for the recipient.
+ * Compatibility endpoint. Incoming communications are no longer buffered.
+ * This only expires an elapsed break and releases deferred notifications.
  */
-export async function POST(request: NextRequest) {
+export async function POST() {
   try {
     const supabase = await createClient();
     const {
@@ -17,48 +18,11 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = getServiceRoleClient();
-    const now = new Date().toISOString();
-
-    const { data: coolRows } = await admin
-      .from("cool_off")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .lt("ends_at", now);
-
-    if (!coolRows?.length) {
-      return NextResponse.json({ released: 0 });
+    const expired = await expireElapsedCoolOffs(admin);
+    if (expired.includes(user.id)) {
+      await releaseHeldNotificationsForUser(admin, user.id);
     }
-
-    await admin
-      .from("cool_off")
-      .update({ is_active: false })
-      .eq("user_id", user.id)
-      .eq("is_active", true);
-
-    const { data: caseMember } = await admin
-      .from("case_members")
-      .select("case_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-
-    if (!caseMember?.case_id) {
-      return NextResponse.json({ released: 0 });
-    }
-
-    const { data: updated } = await admin
-      .from("messages")
-      .update({
-        delivery_status: "delivered",
-        delivered_at: now,
-      })
-      .eq("case_id", caseMember.case_id)
-      .eq("direction", "incoming")
-      .eq("delivery_status", "buffered")
-      .select("id");
-
-    return NextResponse.json({ released: updated?.length ?? 0 });
+    return NextResponse.json({ released: 0, expired: expired.includes(user.id) });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Release failed" },

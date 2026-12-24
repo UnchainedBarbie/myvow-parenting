@@ -28,6 +28,7 @@ import {
   readIncomingCommunication,
   readingNeedsAttention,
 } from "@/lib/sage/communication-reading";
+import { loadSagePersonalizationContext } from "@/lib/sage/personalization-store";
 import type { Plan } from "@/lib/sage/planner";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -789,6 +790,7 @@ export async function processInboundMessageForSage(
     };
     const observation = buildObservation(message.id, [rawItem]);
     const incoming = await loadIncomingContext(admin, { messageId: message.id, recipientId: visibleTo });
+    const personalization = await loadSagePersonalizationContext(admin, visibleTo, message.case_id);
     const [processed, reading] = await Promise.all([
       processObservation(observation, {
         case_id: message.case_id,
@@ -798,8 +800,9 @@ export async function processInboundMessageForSage(
         sender: "your co-parent",
         plan_sender: "your co-parent",
         viewer_id: visibleTo,
+        personalization,
       }),
-      incoming ? readIncomingCommunication(incoming) : Promise.resolve(null),
+      incoming ? readIncomingCommunication(incoming, undefined, personalization) : Promise.resolve(null),
     ]);
 
     if (!needsAttention(processed.plan) && !readingNeedsAttention(reading)) {
@@ -911,6 +914,7 @@ export async function processInboundMessageForSage(
         ctx: incoming,
         replyReady: hasOutboundDraft(itemPlan),
         fallback: narrationFor(itemPlan, summary),
+        personalization,
       }),
       { stored: storedFiles, failed: failedAttachments, ownMessage: false }
     );

@@ -149,6 +149,7 @@ export function ProposalCardList({
     needsEditChoice: boolean;
   };
   const [cardSend, setCardSend] = useState<CardSend | null>(null);
+  const [urgentByIndex, setUrgentByIndex] = useState<Record<number, boolean>>({});
   const [showPrevious, setShowPrevious] = useState(false);
   const sendInFlight = useRef(false);
 
@@ -177,6 +178,7 @@ export function ProposalCardList({
         reviewed,
         acknowledgeAttachmentOmission,
         editUnreviewedAck,
+        urgent: urgentByIndex[current.index] === true,
       })
     );
     if (outcome && outcome.ok === false) {
@@ -515,6 +517,26 @@ export function ProposalCardList({
                   <p className="text-[13px] leading-5 text-[#5C6568]" data-testid="proposal-review-elsewhere">
                     Nothing is sent from here. Open Sage Chats to review this message and send it.
                   </p>
+                ) : null}
+                {p.scheduled_send_at && outgoing !== "sent" ? (
+                  <p className="text-[13px] leading-5 text-[#5C6568]">
+                    Earliest send time {new Date(p.scheduled_send_at).toLocaleString()}. You can undo this until sending begins. During the pilot, transmission may start later than that time.
+                  </p>
+                ) : null}
+                {sendable && !done && !historical ? (
+                  <label className="flex items-start gap-2 text-[13px] leading-5 text-[#5C6568]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={urgentByIndex[idx] === true}
+                      onChange={(event) =>
+                        setUrgentByIndex((prev) => ({ ...prev, [idx]: event.target.checked }))
+                      }
+                    />
+                    <span>
+                      This is an urgent child-related communication. Review and approval are still required. MyVow is not an emergency response service.
+                    </span>
+                  </label>
                 ) : null}
                 {!suppressActions && !done && !historical && !heldMessage ? (
                   <div className="flex flex-wrap items-center gap-2 pt-1">

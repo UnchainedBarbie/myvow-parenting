@@ -144,6 +144,13 @@ export function formatDay(iso: string, timezone: string | null | undefined): str
 }
 
 export function passedBetweenParents(message: MessageRow): boolean {
+  const direction = (message.direction ?? "").trim().toLowerCase();
+  if (direction === "incoming") {
+    const status = (message.current_status ?? "").toLowerCase();
+    if (["draft", "pending_approval", "ai_processing", "failed"].includes(status)) return false;
+    const delivery = (message.delivery_status ?? "").toLowerCase();
+    return delivery !== "blocked" && delivery !== "send_failed" && delivery !== "transmission_uncertain";
+  }
   const status = (message.current_status ?? "").toLowerCase();
   if (NOT_PASSED.has(status)) return false;
   const delivery = (message.delivery_status ?? "").toLowerCase();

@@ -64,6 +64,8 @@ export type ObservationProcessContext = {
   conversation?: ConversationContext | null;
   /** Parent whose calendar a match is allowed to read. */
   viewer_id?: string | null;
+  /** Private preferences for the viewing parent. Loaded when omitted. */
+  personalization?: import("@/lib/sage/personalization").SagePersonalizationContext | null;
 };
 
 export type ProcessObservationResult = {
@@ -334,6 +336,7 @@ export async function processObservation(
     .join("\n");
 
   let civilCommunicatorGuidance: string | null = null;
+  let personalization = context.personalization ?? null;
   if (context.viewer_id) {
     try {
       const { getServiceRoleClient } = await import("@/lib/supabase/server");
@@ -344,6 +347,19 @@ export async function processObservation(
       });
     } catch {
       civilCommunicatorGuidance = null;
+    }
+    if (!personalization) {
+      try {
+        const { getServiceRoleClient } = await import("@/lib/supabase/server");
+        const { loadSagePersonalizationContext } = await import("@/lib/sage/personalization-store");
+        personalization = await loadSagePersonalizationContext(
+          getServiceRoleClient(),
+          context.viewer_id,
+          context.case_id
+        );
+      } catch {
+        personalization = null;
+      }
     }
   }
 
@@ -367,6 +383,7 @@ export async function processObservation(
     expense_allocation,
     outbound_sources: outboundSources,
     civil_communicator_guidance: civilCommunicatorGuidance,
+    personalization,
     detail_request: asked
       ? { question: asked.question, record_line: recordLine }
       : null,

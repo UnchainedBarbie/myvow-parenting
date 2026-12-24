@@ -95,6 +95,14 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { message: string
     this.filters.push((row) => String(row[column] ?? "") >= String(value));
     return this;
   }
+  lt(column: string, value: unknown): this {
+    this.filters.push((row) => String(row[column] ?? "") < String(value));
+    return this;
+  }
+  lte(column: string, value: unknown): this {
+    this.filters.push((row) => String(row[column] ?? "") <= String(value));
+    return this;
+  }
   like(column: string, pattern: string): this {
     const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, "[\\s\\S]*").replace(/_/g, "[\\s\\S]");
     const expression = new RegExp(`^${escaped}$`);

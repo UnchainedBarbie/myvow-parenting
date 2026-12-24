@@ -13,7 +13,8 @@ const BOOLEAN_FIELDS = [
   "delivery_window_enabled",
 ] as const;
 
-const FIELDS = [...BOOLEAN_FIELDS, "default_pause_duration", "delivery_start_time", "delivery_end_time"] as const;
+const FIELDS = [...BOOLEAN_FIELDS, "default_pause_duration", "delivery_start_time", "delivery_end_time", "sending_delay_minutes"] as const;
+const SENDING_DELAYS = new Set([0, 5, 15, 30, 60]);
 const DEFAULT_PAUSE_VALUES = new Set(["30min", "2hours", "until_tomorrow"]);
 
 export async function GET() {
@@ -46,6 +47,7 @@ export async function GET() {
       delivery_window_enabled: false,
       delivery_start_time: null as string | null,
       delivery_end_time: null as string | null,
+      sending_delay_minutes: 0,
     };
 
     if (row) {
@@ -63,6 +65,7 @@ export async function GET() {
         delivery_window_enabled: row.delivery_window_enabled ?? false,
         delivery_start_time: (row.delivery_start_time as string | null) ?? null,
         delivery_end_time: (row.delivery_end_time as string | null) ?? null,
+        sending_delay_minutes: SENDING_DELAYS.has(Number(row.sending_delay_minutes)) ? Number(row.sending_delay_minutes) : 0,
       });
     }
 
@@ -94,7 +97,7 @@ export async function PATCH(request: NextRequest) {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const updates: Record<string, boolean | string> = {};
+    const updates: Record<string, boolean | string | number> = {};
     for (const field of BOOLEAN_FIELDS) {
       if (typeof body[field] === "boolean") {
         updates[field] = body[field];
@@ -108,6 +111,9 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof body.delivery_end_time === "string") {
       updates.delivery_end_time = body.delivery_end_time;
+    }
+    if (SENDING_DELAYS.has(Number(body.sending_delay_minutes))) {
+      updates.sending_delay_minutes = Number(body.sending_delay_minutes);
     }
 
     if (Object.keys(updates).length === 0) {
@@ -145,6 +151,16 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    if (
+      updates.delivery_window_enabled === false ||
+      typeof updates.delivery_start_time === "string" ||
+      typeof updates.delivery_end_time === "string" ||
+      updates.delivery_window_enabled === true
+    ) {
+      const { releaseHeldNotificationsForUser } = await import("@/lib/communication/notification-hold");
+      await releaseHeldNotificationsForUser(admin, user.id);
+    }
+
     const out = {
       proactive_sage_enabled: updated.proactive_sage_enabled ?? true,
       proactive_sage_incoming_enabled: updated.proactive_sage_incoming_enabled ?? true,
@@ -158,6 +174,7 @@ export async function PATCH(request: NextRequest) {
       delivery_window_enabled: updated.delivery_window_enabled ?? false,
       delivery_start_time: (updated.delivery_start_time as string | null) ?? null,
       delivery_end_time: (updated.delivery_end_time as string | null) ?? null,
+      sending_delay_minutes: SENDING_DELAYS.has(Number(updated.sending_delay_minutes)) ? Number(updated.sending_delay_minutes) : 0,
     };
     return NextResponse.json(out);
   } catch (e) {

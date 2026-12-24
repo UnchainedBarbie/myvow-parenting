@@ -232,6 +232,7 @@ export async function loadCommunicationRecord(
       senderIsParent,
       selfForward: emailId !== "" && selfForwardIds.has(emailId),
       sageOrJournal: false,
+      direction: entry.message.direction,
     });
     if (!decision.include) notExchanged += 1;
     return decision.include;

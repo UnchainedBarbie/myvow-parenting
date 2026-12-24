@@ -36,6 +36,7 @@ import {
 } from "@/components/sage/proposal-helpers";
 import { SageAgreeFormModal } from "@/components/sage/sage-agree-form-modal";
 import type { SageItem, SageProposal } from "@/components/sage/proposal-types";
+import { SageBreakControl } from "@/components/sage/sage-break-control";
 import {
   AddEventForm,
   type AddEventFormInitialValues,
@@ -580,6 +581,7 @@ export function SageInbox({
     <>
     <Card className="shadow-card border-border rounded-card">
       <CardContent className="px-4 pt-4 pb-4 space-y-4">
+        <SageBreakControl />
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full max-w-md min-w-0 sm:w-64 md:w-72">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#B0A899]" />

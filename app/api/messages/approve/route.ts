@@ -22,6 +22,11 @@ import { validSendAttemptId } from "@/lib/messages/send-attempt";
 import { sendApprovedGmailMessage } from "@/lib/gmail/send";
 import { ensureEvidenceRecord } from "@/lib/evidence/store";
 import { loadConversationSendGuard } from "@/lib/messages/historical-recipient";
+import { ordinarySendBlocked } from "@/lib/communication/send-restrictions";
+import { loadSendingDelayMinutes, scheduleApprovedSend } from "@/lib/communication/scheduled-sends";
+import { parentMarkedUrgent } from "@/lib/communication/urgent";
+import { resolveSendingChannel } from "@/lib/messages/reply-recipient";
+import { loadCommunicationPlatform } from "@/lib/communication/preferences";
 
 /**
  * Approve draft and send: insert message (outgoing). Checks cool-off and structured pause.
@@ -155,58 +160,21 @@ export async function POST(request: NextRequest) {
     }
 
     const allowEmergency =
-      typeof is_emergency === "boolean" &&
-      is_emergency &&
-      typeof emergency_type === "string" &&
-      ["medical", "safety", "logistics"].includes(emergency_type) &&
-      typeof emergency_note === "string" &&
-      emergency_note.trim().length >= 1;
+      parentMarkedUrgent(is_emergency) ||
+      (typeof is_emergency === "boolean" &&
+        is_emergency &&
+        typeof emergency_type === "string" &&
+        ["medical", "safety", "logistics"].includes(emergency_type) &&
+        typeof emergency_note === "string" &&
+        emergency_note.trim().length >= 1);
 
-    // Cool-off and structured pauses are bypassed only for valid emergency messages.
-    if (!allowEmergency) {
-      const inCoolOff = await admin
-        .from("cool_off")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .gt("ends_at", new Date().toISOString())
-        .maybeSingle();
-      if (inCoolOff.data) {
-        return NextResponse.json(
-          {
-            message:
-              "Sending is paused while you take a break. It will be available again when your break ends.",
-          },
-          { status: 403 }
-        );
-      }
-
-      if (conversation_id) {
-        const now = new Date().toISOString();
-        const { data: pause } = await admin
-          .from("structured_pauses")
-          .select("id, mode, created_by")
-          .eq("conversation_id", conversation_id)
-          .gt("ends_at", now)
-          .order("ends_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (pause) {
-          const blocked =
-            pause.mode === "auto" ||
-            pause.mode === "user_mutual" ||
-            (pause.mode === "user_unilateral" && pause.created_by === user.id);
-          if (blocked) {
-            return NextResponse.json(
-              {
-                message:
-                  "This conversation is paused. It will reopen at the scheduled time.",
-              },
-              { status: 403 }
-            );
-          }
-        }
-      }
+    const blocked = await ordinarySendBlocked(admin, {
+      userId: user.id,
+      conversationId: conversation_id,
+      urgent: allowEmergency,
+    });
+    if (blocked) {
+      return NextResponse.json({ message: blocked }, { status: 403 });
     }
 
     if (conversation_id) {
@@ -221,6 +189,77 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
+    }
+
+    const delayMinutes = allowEmergency ? 0 : await loadSendingDelayMinutes(admin, user.id);
+    if (delayMinutes > 0) {
+      const { data: conv } = conversation_id
+        ? await admin
+            .from("conversations")
+            .select("coparent_email, subject, email_thread_id")
+            .eq("id", conversation_id)
+            .maybeSingle()
+        : { data: null };
+      const directory = await parentDirectory(admin, case_id, user.id);
+      const storedCoparentEmail =
+        (conv as { coparent_email?: string | null } | null)?.coparent_email ?? null;
+      const receiverCheck = resolveReceivingParent({
+        senderId: user.id,
+        recipientEmails: [storedCoparentEmail],
+        parents: directory.parents,
+      });
+      const receiver = receiverCheck.ok
+        ? directory.parents.find((parent) => parent.userId === receiverCheck.userId) ?? null
+        : directory.parents.find((parent) => parent.userId !== user.id) ?? null;
+      const recipientEmail = receivingAddress({
+        conversationEmail: storedCoparentEmail,
+        receiver,
+        sender: directory.parents.find((parent) => parent.userId === user.id) ?? null,
+      });
+      if (!recipientEmail) {
+        return NextResponse.json({ message: "Add a recipient email before sending." }, { status: 400 });
+      }
+      const sendGuard = await loadConversationSendGuard(admin, {
+        caseId: case_id,
+        senderId: user.id,
+        conversationId: conversation_id,
+        recipientEmail,
+      });
+      if (sendGuard.blocked) {
+        return NextResponse.json(
+          { message: sendGuard.reason ?? "This recipient cannot receive a message." },
+          { status: 403 }
+        );
+      }
+      const channel = await resolveSendingChannel(admin, { userId: user.id, caseId: case_id });
+      if ("error" in channel) {
+        return NextResponse.json({ message: channel.error }, { status: 400 });
+      }
+      const platform = await loadCommunicationPlatform(admin, user.id, case_id);
+      const scheduled = await scheduleApprovedSend(admin, {
+        userId: user.id,
+        caseId: case_id,
+        approvedText: ai_rewritten_content,
+        recipientEmail,
+        subject: (conv as { subject?: string | null } | null)?.subject ?? null,
+        conversationId: conversation_id,
+        emailThreadId: (conv as { email_thread_id?: string | null } | null)?.email_thread_id ?? null,
+        sendingChannel: channel.channel,
+        communicationPlatform: platform.platform,
+        sendAttemptId: attemptId,
+        reviewReceipt: typeof review_receipt === "string" ? review_receipt : null,
+        reviewStatus: gate.status,
+        approvalSource: "messages",
+        delayMinutes,
+      });
+      if ("error" in scheduled) {
+        return NextResponse.json({ message: scheduled.error }, { status: 500 });
+      }
+      return NextResponse.json({
+        ok: true,
+        scheduled: true,
+        scheduled_send_at: scheduled.scheduledFor,
+      });
     }
 
     let emergencyAllowed = allowEmergency;

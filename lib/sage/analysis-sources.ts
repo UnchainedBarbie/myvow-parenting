@@ -9,6 +9,7 @@ import {
   readingFromStorage,
   type CommunicationBrief,
 } from "@/lib/sage/communication-reading";
+import { loadSagePersonalizationContext } from "@/lib/sage/personalization-store";
 
 type Admin = SupabaseClient;
 
@@ -32,7 +33,10 @@ async function incomingBrief(
       .maybeSingle();
     const stored = (data as { tool_input?: { communication_reading?: unknown } } | null)?.tool_input
       ?.communication_reading;
-    const reading = readingFromStorage(stored, ctx) ?? (await readIncomingCommunication(ctx));
+    const personalization = ctx.provenance.caseId
+      ? await loadSagePersonalizationContext(admin, input.userId, ctx.provenance.caseId)
+      : null;
+    const reading = readingFromStorage(stored, ctx) ?? (await readIncomingCommunication(ctx, undefined, personalization));
     return communicationBrief(ctx, reading);
   } catch {
     console.error("[sage/analysis-sources] incoming brief failed");

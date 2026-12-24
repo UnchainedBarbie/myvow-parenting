@@ -634,6 +634,22 @@ CREATE TABLE public.user_settings (
   CONSTRAINT user_settings_pkey PRIMARY KEY (id),
   CONSTRAINT user_settings_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
 );
+CREATE TABLE public.sage_personalization (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  case_id uuid NOT NULL REFERENCES public.cases(id) ON DELETE CASCADE,
+  parenting_approach text,
+  relationship_dynamics text,
+  safety_concerns boolean NOT NULL DEFAULT false,
+  communication_restrictions boolean NOT NULL DEFAULT false,
+  goals text[] NOT NULL DEFAULT '{}',
+  coaching_style text NOT NULL DEFAULT 'balanced',
+  vow_guidance boolean NOT NULL DEFAULT true,
+  proactive_coaching boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, case_id)
+);
 CREATE TABLE public.conversation_settings (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   conversation_id uuid NOT NULL,

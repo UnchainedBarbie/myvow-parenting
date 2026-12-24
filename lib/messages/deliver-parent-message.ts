@@ -30,6 +30,9 @@ import {
 } from "@/lib/messages/send-safety";
 import type { AttachmentNotice } from "@/lib/messages/inbound-attachment";
 import { ensureConversationSession, processInboundMessageForSage } from "@/lib/sage/process-inbox-item";
+import { ordinarySendBlocked } from "@/lib/communication/send-restrictions";
+import { noticeHoldForRecipient } from "@/lib/communication/notification-hold";
+import { looksPotentiallyUrgent, urgentNoticeTitle } from "@/lib/communication/urgent";
 
 type Admin = ReturnType<typeof getServiceRoleClient>;
 
@@ -129,18 +132,13 @@ export function uncertainTransmissionFields(): Record<string, unknown> {
   };
 }
 
-async function sendingPaused(admin: Admin, userId: string): Promise<string | null> {
-  const { data } = await admin
-    .from("cool_off")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .gt("ends_at", new Date().toISOString())
-    .maybeSingle();
-  if (data) {
-    return "Sending is paused while you take a break. It will be available again when your break ends.";
-  }
-  return null;
+async function sendingPaused(
+  admin: Admin,
+  userId: string,
+  conversationId?: string | null,
+  urgent?: boolean
+): Promise<string | null> {
+  return ordinarySendBlocked(admin, { userId, conversationId, urgent });
 }
 
 async function conversationForParents(
@@ -379,21 +377,49 @@ async function ensureIncomingNotice(
     if (!existing.error && ((existing.data ?? []) as unknown[]).length > 0) {
       return { notified: true, created: false };
     }
-    const inserted = await admin.from("parent_notifications").insert({
+    const { data: storedMessage } = await admin
+      .from("messages")
+      .select("original_content")
+      .eq("id", input.messageId)
+      .maybeSingle();
+    const messageText = ((storedMessage as { original_content?: string | null } | null)?.original_content ?? "").trim();
+    const potentiallyUrgent = !input.reviewNotice && looksPotentiallyUrgent(messageText);
+    const hold = input.reviewNotice
+      ? { deferredUntil: null, holdReason: null }
+      : await noticeHoldForRecipient(admin, {
+          userId: input.recipientUserId,
+          urgent: potentiallyUrgent,
+          messageText,
+        });
+    const noticeRow: Record<string, unknown> = {
       case_id: input.caseId,
       user_id: input.recipientUserId,
       type: "coparent_message",
-      title: input.reviewNotice ? "Civil Communicator review update" : "Message from your co-parent",
+      title: input.reviewNotice
+        ? "Civil Communicator review update"
+        : potentiallyUrgent
+          ? urgentNoticeTitle()
+          : "Message from your co-parent",
       message: withMessageRef(
         input.reviewNotice
           ? "A Civil Communicator review notice is ready in Sage."
           : incomingNoticeCopy(input.senderName),
         input.messageId
       ),
-      priority: "normal",
-    });
+      priority: potentiallyUrgent ? "high" : "normal",
+      deferred_until: hold.deferredUntil,
+      hold_reason: hold.holdReason,
+      email_pending: Boolean(hold.deferredUntil) && input.emailNotice !== false,
+    };
+    let inserted = await admin.from("parent_notifications").insert(noticeRow);
+    if (inserted.error && /deferred_until|hold_reason|email_pending/.test(inserted.error.message)) {
+      delete noticeRow.deferred_until;
+      delete noticeRow.hold_reason;
+      delete noticeRow.email_pending;
+      inserted = await admin.from("parent_notifications").insert(noticeRow);
+    }
     if (!inserted.error) {
-      if (input.emailNotice !== false) {
+      if (input.emailNotice !== false && !hold.deferredUntil) {
         try {
           const { data: recipient } = await admin
             .from("users")
@@ -774,9 +800,9 @@ async function transmitSavedMessage(
   }
 }
 
-async function reconcileSavedTransmission(
+export async function reconcileSavedTransmission(
   admin: Admin,
-  input: { caseId: string; senderId: string; messageId: string }
+  input: { caseId: string; senderId: string; messageId: string; confirmOnly?: boolean }
 ): Promise<"sent" | "send_failed" | "transmission_uncertain"> {
   const saved = await admin
     .from("messages")
@@ -823,7 +849,7 @@ async function reconcileSavedTransmission(
   const gmailReady = Boolean(connection && !("missing" in connection) && connection.status === "connected");
   if (preferred === "existing_ingest" || !gmailReady) {
     if ((row?.delivery_status ?? "") === "send_failed") return "send_failed";
-    if ((row?.delivery_status ?? "") === "pending") {
+    if (!input.confirmOnly && (row?.delivery_status ?? "") === "pending") {
       await admin.from("messages").update(failedTransmissionFields()).eq("id", input.messageId);
       return "send_failed";
     }
@@ -841,6 +867,7 @@ async function reconcileSavedTransmission(
       await admin.from("messages").update(acceptedEmailFields(`<${rfc}>`)).eq("id", input.messageId);
       return "sent";
     }
+    if (input.confirmOnly) return "transmission_uncertain";
     await admin.from("messages").update(failedTransmissionFields()).eq("id", input.messageId);
     return "send_failed";
   } catch {
@@ -870,6 +897,7 @@ export async function deliverParentMessage(
     /** Test seam for the Sage reading of the new message. */
     readMessage?: typeof processInboundMessageForSage;
     /** Test seam for the provider send. */
+    urgent?: boolean;
     transmit?: (input: {
       messageId: string;
       conversationId: string;
@@ -908,7 +936,7 @@ export async function deliverParentMessage(
   if (!recipientEmail) {
     return { ok: false, status: 400, message: "Add a recipient email before sending." };
   }
-  const paused = await sendingPaused(admin, input.senderId);
+  const paused = await sendingPaused(admin, input.senderId, input.conversationId, input.urgent === true);
   if (paused) return { ok: false, status: 403, message: paused };
 
   const recipientGuard = await loadConversationSendGuard(admin, {

@@ -5,6 +5,7 @@ import type { ConversationContext } from "@/lib/sage/conversation-context";
 import { loadCalendarContext } from "@/lib/sage/calendar-chat";
 import { loadKnownCoparents } from "@/lib/sage/known-coparents";
 import { AMBIGUOUS_CASE_MESSAGE, resolveActiveCase } from "@/lib/cases/resolve-active-case";
+import { loadSagePersonalizationContext } from "@/lib/sage/personalization-store";
 
 export const runtime = "nodejs";
 
@@ -70,6 +71,7 @@ export async function POST(req: NextRequest) {
 
     const coparents = await loadKnownCoparents(admin, caseId, user.id);
     const calendarContext = await loadCalendarContext(admin, caseId, user.id);
+    const personalization = await loadSagePersonalizationContext(admin, user.id, caseId);
     const context = body?.conversation_context;
     const conversation =
       context && typeof context === "object"
@@ -84,6 +86,7 @@ export async function POST(req: NextRequest) {
       children: calendarContext.children,
       events: calendarContext.events,
       viewerId: user.id,
+      personalization,
     });
 
     return NextResponse.json({

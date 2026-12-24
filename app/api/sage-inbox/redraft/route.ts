@@ -3,6 +3,7 @@ import { createClient, getServiceRoleClient } from "@/lib/supabase/server";
 import { matchingLedgerText } from "@/lib/sage/ledger-facts";
 import { redraftMessage } from "@/lib/sage/planner";
 import { parseGroundedIn } from "@/lib/sage/task-objective";
+import { loadSagePersonalizationContext } from "@/lib/sage/personalization-store";
 
 export const runtime = "nodejs";
 
@@ -144,6 +145,9 @@ export async function POST(req: NextRequest) {
         civilCommunicatorGuidance = null;
       }
     }
+    const personalization = caseId
+      ? await loadSagePersonalizationContext(admin, user.id, caseId)
+      : null;
     const draft = await redraftMessage({
       summary: item.summary ?? "",
       proposalType: proposal.type as "reply_coparent" | "ask_clarification",
@@ -155,6 +159,7 @@ export async function POST(req: NextRequest) {
       objective: parseGroundedIn(proposal.grounded_in),
       validation,
       civilCommunicatorGuidance,
+      personalization,
     });
 
     if (!draft) {

@@ -139,6 +139,7 @@ export function MessagesSplitView({
     proactive_sage_enabled: boolean | null;
     structured_pause_enabled: boolean | null;
   } | null>(null);
+  const [proactiveCoaching, setProactiveCoaching] = useState(true);
   const [activePause, setActivePause] = useState<{
     id: string;
     mode: string;
@@ -343,6 +344,12 @@ export function MessagesSplitView({
   }, [searchParams, router]);
 
   useEffect(() => {
+    fetch("/api/settings/sage-personalization")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d.proactiveCoaching === "boolean") setProactiveCoaching(d.proactiveCoaching);
+      })
+      .catch(() => undefined);
     fetch("/api/settings/user")
       .then((r) => r.json())
       .then((d) => {
@@ -874,7 +881,7 @@ export function MessagesSplitView({
   }).length;
 
   const showIncomingNudge =
-    (userSettings?.proactive_sage_enabled ?? true) &&
+    proactiveCoaching &&
     (userSettings?.proactive_sage_incoming_enabled ?? true) &&
     (conversationSettings?.proactive_sage_enabled !== false);
 
@@ -1515,7 +1522,7 @@ export function MessagesSplitView({
                   hour: "numeric",
                   minute: "2-digit",
                 })}
-                . Incoming messages will appear when your break ends.
+                . Incoming messages are still received and available here.
               </div>
             )}
 
@@ -1990,12 +1997,12 @@ export function MessagesSplitView({
                     onChange={(e) => setNewIsEmergency(e.target.checked)}
                   />
                   <span className="font-medium">
-                    This is an emergency communication
+                    This is an urgent child-related communication
                   </span>
                 </label>
                 {newIsEmergency && (
                   <p className="pl-5 text-[10px] text-[#D4A843]">
-                    Emergency messages are delivered immediately, bypassing delivery windows and cool-off periods.
+                    Marking a new conversation as urgent does not send a message. Urgent sends still require review and approval. MyVow is not an emergency response service.
                   </p>
                 )}
               </div>
@@ -2476,7 +2483,7 @@ export function MessagesSplitView({
               Take a cool-off break
             </h2>
             <p className="mt-1 text-[11px] text-[#8A8A8A]">
-              Sending will be paused. Incoming messages will appear when your break ends.
+              Sending and routine notifications will pause. Incoming messages are still received and available if you open Messages.
             </p>
             <div className="mt-4 space-y-2">
               <label className="text-xs font-medium text-[#3D3D3D]">

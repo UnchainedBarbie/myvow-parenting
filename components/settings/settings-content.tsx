@@ -2,10 +2,12 @@
 
 import { Suspense, useState, useEffect, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Bell, CalendarDays, Clock, KeyRound, MessageCircle, Pause, Shield, Sparkles, UserRound } from "lucide-react";
+import { Bell, CalendarDays, Clock, KeyRound, MessageCircle, Pause, Shield, UserRound } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
+import { CommunicationPreferences } from "@/components/settings/communication-preferences";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
+import { SagePersonalizationSettings } from "@/components/settings/sage-personalization-settings";
 import { FamilyManagement } from "@/components/family/family-management";
 import { SubscriptionSection } from "@/components/settings/subscription-section";
 import { CustodyScheduleSetup } from "@/components/custody/CustodyScheduleSetup";
@@ -376,7 +378,7 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
           <FamilyManagement />
         </SettingsTabPanel>
 
-        <SettingsTabPanel hidden={tab !== "communication"} title="Communication" description="Channels, messaging hours, and cool-off">
+        <SettingsTabPanel hidden={tab !== "communication"} title="Communication" description="Channels and private communication preferences">
           <SettingsTabs
             tabs={[
               { id: "channels", label: "Channels" },
@@ -389,299 +391,12 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
             <CommunicationChannels />
           </div>
           <div className={communicationSection === "preferences" ? "" : "hidden"} hidden={communicationSection !== "preferences"}>
-            <SettingsSubsectionStack>
-            {showCommunication ? (
-              <SettingsSubsection icon={MessageCircle} title="Messaging">
-                <div className="space-y-3">
-                  <SettingsRow
-                    label="Default pause"
-                    value={
-                      <SettingsSelect
-                        value={userSettings?.default_pause_duration ?? "2hours"}
-                        onChange={(event) => {
-                          const value = event.target.value as "30min" | "2hours" | "until_tomorrow";
-                          setUserSettings((prev) => (prev ? { ...prev, default_pause_duration: value } : null));
-                          void saveUserSetting("default_pause_duration", value);
-                        }}
-                      >
-                        <option value="30min">30 min</option>
-                        <option value="2hours">2 hours</option>
-                        <option value="until_tomorrow">Until tomorrow morning</option>
-                      </SettingsSelect>
-                    }
-                  />
-                  <SettingsCheckbox
-                    id="send_read_receipts"
-                    checked={userSettings?.send_read_receipts ?? false}
-                    onChange={(checked) => {
-                      setUserSettings((prev) => (prev ? { ...prev, send_read_receipts: checked } : null));
-                      void saveUserSetting("send_read_receipts", checked);
-                    }}
-                    label="Send read receipts"
-                    description="Read receipts are visible to your co-parent."
-                  />
-                  <SettingsRow
-                    label="Cool-off delay"
-                    description="Add a pause before messages are sent."
-                    value={
-                      <SettingsSelect
-                        value={
-                          messageDelay === 0 || messageDelay === 5 || messageDelay === 15 || messageDelay === 30 || messageDelay === 60
-                            ? String(messageDelay)
-                            : "0"
-                        }
-                        onChange={(event) => setMessageDelay(Number(event.target.value))}
-                      >
-                        <option value="0">None</option>
-                        <option value="5">5 minutes</option>
-                        <option value="15">15 minutes</option>
-                        <option value="30">30 minutes</option>
-                        <option value="60">1 hour</option>
-                      </SettingsSelect>
-                    }
-                  />
-                  <SettingsCheckbox
-                    id="messaging_hours_enabled"
-                    checked={quietHoursEnabled}
-                    onChange={setQuietHoursEnabled}
-                    label="Enable messaging hours"
-                    description="Only receive co-parent messages during these hours."
-                  />
-                  {quietHoursEnabled ? (
-                    <SettingsRow
-                      label="Messaging hours"
-                      value={
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="time"
-                            value={messagingWindowStart}
-                            onChange={(event) => setMessagingWindowStart(event.target.value)}
-                            className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
-                          />
-                          <span className={SETTINGS_SUPPORTING}>to</span>
-                          <input
-                            type="time"
-                            value={messagingWindowEnd}
-                            onChange={(event) => setMessagingWindowEnd(event.target.value)}
-                            className="h-9 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
-                          />
-                        </div>
-                      }
-                    />
-                  ) : null}
-                </div>
-              </SettingsSubsection>
-            ) : (
-              <p className={SETTINGS_SUPPORTING}>Messaging preferences are available when this case includes a co-parent.</p>
-            )}
-
-            <SettingsSubsection icon={Clock} title="Delivery window" description="Control when co-parent messages are delivered to you.">
-              <div className="space-y-3">
-                <SettingsCheckbox
-                  id="delivery_window_enabled"
-                  checked={userSettings?.delivery_window_enabled ?? false}
-                  onChange={async (checked) => {
-                    setUserSettings((prev) => (prev ? { ...prev, delivery_window_enabled: checked } : null));
-                    await saveUserSetting("delivery_window_enabled", checked);
-                  }}
-                  label="Enable delivery window"
-                />
-                {userSettings?.delivery_window_enabled ? (
-                  <SettingsRow
-                    label="Deliver between"
-                    description="Messages outside this window will be delivered when your window opens. Emergency messages always come through immediately."
-                    value={
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="time"
-                          value={userSettings?.delivery_start_time ?? ""}
-                          onChange={async (event) => {
-                            const value = event.target.value || null;
-                            setUserSettings((prev) => (prev ? { ...prev, delivery_start_time: value } : null));
-                            await saveUserSetting("delivery_start_time", value ?? "");
-                          }}
-                          className="h-9 w-28 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
-                        />
-                        <span className={SETTINGS_SUPPORTING}>to</span>
-                        <input
-                          type="time"
-                          value={userSettings?.delivery_end_time ?? ""}
-                          onChange={async (event) => {
-                            const value = event.target.value || null;
-                            setUserSettings((prev) => (prev ? { ...prev, delivery_end_time: value } : null));
-                            await saveUserSetting("delivery_end_time", value ?? "");
-                          }}
-                          className="h-9 w-28 rounded-md border border-[#E8E4DC] bg-white px-2 text-sm text-[#2D3436]"
-                        />
-                      </div>
-                    }
-                  />
-                ) : null}
-              </div>
-            </SettingsSubsection>
-
-            <SettingsSubsection icon={Pause} title="Cool-off" description="Take a private break from messaging. Your co-parent is not told that you started a cool-off.">
-              <div className="space-y-3">
-                {!coolOffActive ? (
-                  <>
-                    <SettingsActionButton type="button" onClick={() => setShowCoolOffSelector((value) => !value)}>
-                      Take a cool-off break
-                    </SettingsActionButton>
-                    {showCoolOffSelector ? (
-                      <div className="space-y-3">
-                        <p className="text-sm font-medium text-[#2D3436]">Duration</p>
-                        <div className="flex flex-wrap gap-2">
-                          {[1, 4, 12, 24, 48].map((hours) => (
-                            <button
-                              key={hours}
-                              type="button"
-                              onClick={() => setCoolOffHours(hours)}
-                              className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
-                                coolOffHours === hours
-                                  ? "border-[#7C8B6E] bg-[#F2F5EF] text-[#5B7A52]"
-                                  : "border-[#E8E4DC] bg-white text-[#2D3436] hover:bg-[#F7F5F1]"
-                              }`}
-                            >
-                              {hours === 1 ? "1 hour" : `${hours} hours`}
-                            </button>
-                          ))}
-                        </div>
-                        <SettingsActionButton
-                          type="button"
-                          variant="primary"
-                          disabled={startingCoolOff}
-                          onClick={async () => {
-                            setStartingCoolOff(true);
-                            try {
-                              const res = await fetch("/api/messages/cool-off", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ hours: coolOffHours }),
-                              });
-                              const data = await res.json().catch(() => ({}));
-                              if (res.ok && data.ends_at) {
-                                setCoolOffActive({ ends_at: data.ends_at });
-                                setShowCoolOffSelector(false);
-                              } else {
-                                showErrorToast((data as { error?: string }).error ?? "Could not start cool-off.");
-                              }
-                            } finally {
-                              setStartingCoolOff(false);
-                            }
-                          }}
-                        >
-                          {startingCoolOff ? "Starting…" : "Start cool-off"}
-                        </SettingsActionButton>
-                      </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="text-sm text-[#2D3436]">
-                      Cool-off active — ends at{" "}
-                      {new Date(coolOffActive.ends_at).toLocaleString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                    <SettingsActionButton
-                      type="button"
-                      disabled={endingCoolOff}
-                      onClick={async () => {
-                        setEndingCoolOff(true);
-                        try {
-                          const res = await fetch("/api/messages/cool-off", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ end_early: true }),
-                          });
-                          if (res.ok) setCoolOffActive(null);
-                        } finally {
-                          setEndingCoolOff(false);
-                        }
-                      }}
-                    >
-                      {endingCoolOff ? "Ending…" : "End early"}
-                    </SettingsActionButton>
-                  </div>
-                )}
-                <p className={SETTINGS_SUPPORTING}>
-                  During cool-off, you cannot send messages. Incoming messages are held until your break ends. Your co-parent will not know you are on a break.
-                </p>
-                <p className={SETTINGS_SUPPORTING}>Emergency messages from your co-parent will still come through.</p>
-              </div>
-            </SettingsSubsection>
-            </SettingsSubsectionStack>
+            <CommunicationPreferences showCommunication={showCommunication} />
           </div>
         </SettingsTabPanel>
 
-        <SettingsTabPanel hidden={tab !== "sage"} title="Sage" description="How Sage reviews and supports your communication">
-          <SettingsSubsectionStack>
-            {showCommunication ? (
-              <SettingsSubsection icon={Shield} title="Message moderation">
-                <SettingsRow
-                  label="Message moderation"
-                  description="Sage reviews messages before they send. Off: no AI review. Gentle: Sage suggests rewrites but you can override. Full: blocks messages that fail tone check."
-                  value={
-                    <SettingsSelect
-                      value={aiLevel === "high" ? "full" : aiLevel === "standard" ? "gentle" : "off"}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setAiLevel(value === "full" ? "high" : value === "gentle" ? "standard" : "off");
-                      }}
-                    >
-                      <option value="off">Off</option>
-                      <option value="gentle">Gentle</option>
-                      <option value="full">Full</option>
-                    </SettingsSelect>
-                  }
-                />
-              </SettingsSubsection>
-            ) : null}
-            <SettingsSubsection
-              icon={Sparkles}
-              title="Sage support"
-              description="Control how Sage supports your communication. Sage coaching conversations stay private to you and are not visible to your co-parent."
-            >
-              <div className="space-y-3">
-                <SettingsCheckbox
-                  id="sage_message_review"
-                  checked={userSettings?.sage_message_review ?? true}
-                  onChange={(checked) => {
-                    setUserSettings((prev) => (prev ? { ...prev, sage_message_review: checked } : null));
-                    void saveUserSetting("sage_message_review", checked);
-                  }}
-                  label="Sage message review"
-                  description="Sage reviews messages before sending."
-                />
-                <SettingsCheckbox
-                  id="proactive_nudges"
-                  checked={userSettings?.proactive_sage_enabled ?? true}
-                  onChange={(checked) => {
-                    setUserSettings((prev) => (prev ? { ...prev, proactive_sage_enabled: checked } : null));
-                    void saveUserSetting("proactive_sage_enabled", checked);
-                  }}
-                  label="Proactive nudges"
-                  description="Sage suggests support when conversations get tense."
-                />
-                <SettingsCheckbox
-                  id="vow_references"
-                  checked={userSettings?.vow_references ?? true}
-                  onChange={(checked) => {
-                    setUserSettings((prev) => (prev ? { ...prev, vow_references: checked } : null));
-                    void saveUserSetting("vow_references", checked);
-                  }}
-                  label="Vow references"
-                  description="Sage may gently reference your vow during private coaching."
-                />
-                <p className={SETTINGS_SUPPORTING}>
-                  These settings apply to all conversations. You can override per conversation from the thread header.
-                </p>
-              </div>
-            </SettingsSubsection>
-          </SettingsSubsectionStack>
+        <SettingsTabPanel hidden={tab !== "sage"} title="Sage" description="Private guidance for your parenting and communication">
+          <SagePersonalizationSettings />
         </SettingsTabPanel>
 
         <SettingsTabPanel

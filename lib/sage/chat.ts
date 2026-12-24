@@ -70,6 +70,11 @@ import {
   type AnalysisFile,
 } from "@/lib/sage/document-analysis";
 import { reasonWithModel, type ReasonPacket } from "@/lib/sage/document-reason";
+import {
+  emptyPersonalizationContext,
+  workflowForTurn,
+  type SagePersonalizationContext,
+} from "@/lib/sage/personalization";
 
 export type { ChatControl, PendingRevision };
 
@@ -143,7 +148,27 @@ export type ProcessChatMessageInput = {
    */
   arbitrationModel?: ArbitrationModel | null;
   sessionId?: string | null;
+  /** Private preferences for this parent. Tests may pass them. Production loads them when omitted. */
+  personalization?: SagePersonalizationContext | null;
 };
+
+async function resolveChatPersonalization(
+  input: ProcessChatMessageInput
+): Promise<SagePersonalizationContext> {
+  if (input.personalization) return input.personalization;
+  if (input.personalization === null) return emptyPersonalizationContext();
+  if (!input.viewerId || !input.case_id) return emptyPersonalizationContext();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key || url.includes("127.0.0.1") || key === "test-key") return emptyPersonalizationContext();
+  try {
+    const { getServiceRoleClient } = await import("@/lib/supabase/server");
+    const { loadSagePersonalizationContext } = await import("@/lib/sage/personalization-store");
+    return await loadSagePersonalizationContext(getServiceRoleClient(), input.viewerId, input.case_id);
+  } catch {
+    return emptyPersonalizationContext();
+  }
+}
 
 function buildReply(result: ProcessObservationResult): string {
   const { plan } = result;
@@ -232,6 +257,8 @@ export async function processChatMessage(
   }
   let clearMessageObjective: { taskId: string } | null = null;
   const chatTurn = (input.intake ?? "chat") === "chat";
+  const personalization = await resolveChatPersonalization(input);
+  const workflow = workflowForTurn(input.message);
   const model = input.conversationModel === undefined ? anthropicConversationModel() : input.conversationModel;
   const packet = () =>
     buildConversationPacket({
@@ -240,6 +267,8 @@ export async function processChatMessage(
       conversation: input.conversation,
       children: input.children,
       coparents: input.coparents,
+      personalization,
+      workflow,
     });
   // Free text becomes the message only after a reading says the parent is answering the open question.
   // A missing or failed reading produces no draft.
@@ -283,6 +312,7 @@ export async function processChatMessage(
     conversation: input.conversation ?? null,
     children: input.children,
     coparents: input.coparents,
+    personalization,
   });
   const actionModel =
     input.conversationActionModel === undefined
@@ -737,6 +767,7 @@ export async function processChatMessage(
     plan_sender: "You",
     conversation: input.conversation ?? null,
     viewer_id: input.viewerId ?? null,
+    personalization,
   });
 
   if ((input.intake ?? "chat") === "chat") {

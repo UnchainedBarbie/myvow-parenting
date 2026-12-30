@@ -13,6 +13,8 @@ export class FakeDb {
   missingColumns: Record<string, string[]> = {};
   /** The next N inserts into a table fail, to mimic a momentary database error. */
   failInserts: Record<string, number> = {};
+  /** The next N updates to a table fail, to mimic a momentary database error. */
+  failUpdates: Record<string, number> = {};
   /** Column sets that must be unique per table, to mimic unique indexes. */
   uniqueKeys: Record<string, string[][]> = {};
   /** The next N selects from a table return no rows, so a later insert can lose a race. */
@@ -199,6 +201,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { message: string
       return { data: this.wantsOne ? created[0] : created, error: null };
     }
     if (this.op === "update") {
+      if ((this.db.failUpdates[this.name] ?? 0) > 0) {
+        this.db.failUpdates[this.name] -= 1;
+        return { data: null, error: { message: "temporary database error" } };
+      }
       const rows = this.matches();
       for (const row of rows) Object.assign(row, this.payload);
       return { data: this.wantsOne ? (rows[0] ?? null) : rows, error: null };

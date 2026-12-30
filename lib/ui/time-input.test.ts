@@ -75,6 +75,11 @@ assert.match(component, /AM/);
 assert.match(component, /PM/);
 assert.match(component, /aria-label="Choose time"/);
 assert.match(component, /label="Minute"/);
+assert.match(component, /setDraft\(formatTimeInputDisplay\(composed\)\)/);
+assert.match(component, /emitChange\(onChange, composed\)/);
+assert.doesNotMatch(component, /commit\(composeTimeValue/);
+assert.doesNotMatch(component, /fetch\(/);
+assert.doesNotMatch(component, /releaseHeldNotificationsForUser/);
 
 for (const file of [
   "components/settings/communication-preferences.tsx",
@@ -88,10 +93,11 @@ for (const file of [
 }
 
 const preferences = readFileSync(resolve("components/settings/communication-preferences.tsx"), "utf8");
-assert.match(preferences, /saveUserSetting\("delivery_start_time"/);
-assert.match(preferences, /saveUserSetting\("delivery_end_time"/);
+assert.match(preferences, /delivery_start_time: event\.target\.value \|\| null/);
+assert.match(preferences, /delivery_end_time: event\.target\.value \|\| null/);
 assert.match(preferences, /prefs\.delivery_start_time \?\? ""/);
 assert.match(preferences, /prefs\.delivery_end_time \?\? ""/);
+assert.doesNotMatch(preferences, /saveUserSetting/);
 
 const hours = readFileSync(resolve("lib/communication/hours.ts"), "utf8");
 assert.match(hours, /America\/Denver/);

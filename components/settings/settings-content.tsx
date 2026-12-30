@@ -2,8 +2,8 @@
 
 import { Suspense, useState, useEffect, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Bell, CalendarDays, Clock, KeyRound, MessageCircle, Pause, Shield, UserRound } from "lucide-react";
-import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
+import { Bell, CalendarDays, KeyRound, Shield, UserRound } from "lucide-react";
+import { showErrorToast } from "@/components/ui/toaster";
 import { CommunicationChannels } from "@/components/settings/communication-channels";
 import { CommunicationPreferences } from "@/components/settings/communication-preferences";
 import { CommunicationNotificationPreferences } from "@/components/settings/communication-notification-preferences";
@@ -13,6 +13,7 @@ import { SubscriptionSection } from "@/components/settings/subscription-section"
 import { CustodyScheduleSetup } from "@/components/custody/CustodyScheduleSetup";
 import { SchoolCalendarSection } from "@/components/profile/school-calendar-section";
 import { HolidayCustodySection } from "@/components/profile/holiday-custody-section";
+import { SettingsSaveBar, SettingsSaveProvider, useSettingsSave, useSettingsSaveSection } from "@/components/settings/settings-save";
 import {
   SETTINGS_MAX_WIDTH,
   SETTINGS_SUPPORTING,
@@ -31,6 +32,13 @@ import {
   type CommunicationSectionId,
   type SettingsTabId,
 } from "@/lib/settings/navigation";
+import {
+  DEFAULT_DEVICE_NOTIFICATIONS,
+  DEVICE_NOTIFICATION_STORAGE_KEY,
+  readDeviceNotificationSettings,
+  sameSettingsValue,
+  type DeviceNotificationSettings,
+} from "@/lib/settings/save-session";
 
 type AppMode = "solo" | "partner" | "coparenting" | "solo_coparenting";
 type AiModerationLevel = "off" | "standard" | "high";
@@ -75,46 +83,37 @@ function SettingsTabPanel({
   );
 }
 
-export function SettingsContent({ profile, userId = null }: SettingsContentProps) {
+function defaultTimezone(profileTimezone?: string | null) {
+  return (
+    profileTimezone?.trim() ||
+    (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "America/Denver")
+  );
+}
+
+export function SettingsContent(props: SettingsContentProps) {
+  return (
+    <SettingsSaveProvider>
+      <SettingsContentInner {...props} />
+    </SettingsSaveProvider>
+  );
+}
+
+function SettingsContentInner({ profile, userId = null }: SettingsContentProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { confirmLeave } = useSettingsSave();
   const tab = settingsTabFromQuery(searchParams.get("tab"), searchParams.get("gmail"));
   const communicationSection = communicationSectionFromQuery(searchParams.get("section"));
 
   const [caseSettings, setCaseSettings] = useState<CaseSettings | null>(null);
-  const [settingsSaving, setSettingsSaving] = useState(false);
   const [children, setChildren] = useState<ChildOption[]>([]);
-
   const [appMode, setAppMode] = useState<AppMode>("partner");
-  const [aiLevel, setAiLevel] = useState<AiModerationLevel>("standard");
-  const [messageDelay, setMessageDelay] = useState(0);
-  const [messagingWindowStart, setMessagingWindowStart] = useState("");
-  const [messagingWindowEnd, setMessagingWindowEnd] = useState("");
-  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
-  const [timezone, setTimezone] = useState<string>(
-    profile?.timezone?.trim() ||
-      (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "America/Denver")
-  );
-
-  const [pushNotifications, setPushNotifications] = useState(false);
-  const [notificationFrequency, setNotificationFrequency] = useState<"immediate" | "daily">("immediate");
-
-  const [userSettings, setUserSettings] = useState<{
-    sage_message_review: boolean;
-    proactive_sage_enabled: boolean;
-    vow_references: boolean;
-    default_pause_duration: string;
-    send_read_receipts: boolean;
-    delivery_window_enabled: boolean;
-    delivery_start_time: string | null;
-    delivery_end_time: string | null;
-  } | null>(null);
-  const [coolOffActive, setCoolOffActive] = useState<{ ends_at: string } | null>(null);
-  const [showCoolOffSelector, setShowCoolOffSelector] = useState(false);
-  const [startingCoolOff, setStartingCoolOff] = useState(false);
-  const [coolOffHours, setCoolOffHours] = useState(4);
-  const [endingCoolOff, setEndingCoolOff] = useState(false);
+  const initialTimezone = defaultTimezone(profile?.timezone);
+  const [savedTimezone, setSavedTimezone] = useState(initialTimezone);
+  const [timezone, setTimezone] = useState(initialTimezone);
+  const [savedDevice, setSavedDevice] = useState<DeviceNotificationSettings>(DEFAULT_DEVICE_NOTIFICATIONS);
+  const [device, setDevice] = useState<DeviceNotificationSettings>(DEFAULT_DEVICE_NOTIFICATIONS);
 
   const replaceQuery = useCallback(
     (nextTab: SettingsTabId, nextSection?: CommunicationSectionId) => {
@@ -144,6 +143,14 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
   }, [replaceQuery, searchParams]);
 
   useEffect(() => {
+    const next = readDeviceNotificationSettings(
+      typeof window === "undefined" ? null : window.localStorage.getItem(DEVICE_NOTIFICATION_STORAGE_KEY)
+    );
+    setSavedDevice(next);
+    setDevice(next);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
@@ -164,11 +171,6 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
             quiet_hours_enabled: !!data.quiet_hours_enabled,
           });
           setAppMode(validMode);
-          setMessageDelay(Number(data.message_delay_minutes) ?? 0);
-          setAiLevel((data.ai_moderation_level as AiModerationLevel) ?? "standard");
-          setMessagingWindowStart(data.messaging_window_start ?? "");
-          setMessagingWindowEnd(data.messaging_window_end ?? "");
-          setQuietHoursEnabled(!!data.quiet_hours_enabled);
         } else {
           setCaseSettings({
             case_id: null,
@@ -203,32 +205,6 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetch("/api/settings/user").then((r) => r.json()),
-      fetch("/api/messages/cool-off").then((r) => r.json()),
-    ]).then(([userData, coolData]) => {
-      if (cancelled) return;
-      if (userData.sage_message_review !== undefined) {
-        setUserSettings({
-          sage_message_review: userData.sage_message_review ?? true,
-          proactive_sage_enabled: userData.proactive_sage_enabled ?? true,
-          vow_references: userData.vow_references ?? true,
-          default_pause_duration: userData.default_pause_duration ?? "2hours",
-          send_read_receipts: userData.send_read_receipts ?? false,
-          delivery_window_enabled: userData.delivery_window_enabled ?? false,
-          delivery_start_time: userData.delivery_start_time ?? null,
-          delivery_end_time: userData.delivery_end_time ?? null,
-        });
-      }
-      setCoolOffActive((coolData as { active?: { ends_at: string } }).active ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (!caseSettings?.case_id) {
       setChildren([]);
       return;
@@ -251,84 +227,51 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
     };
   }, [caseSettings?.case_id]);
 
-  const saveUserSetting = useCallback(async (field: string, value: boolean | string) => {
-    const res = await fetch("/api/settings/user", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: value }),
-    });
-    if (!res.ok) return;
-    await res.json().catch(() => ({}));
-    setUserSettings((prev) => (prev ? { ...prev, [field]: value } : null));
-  }, []);
+  useSettingsSaveSection({
+    id: "account-timezone",
+    dirty: timezone !== savedTimezone,
+    valid: Boolean(timezone.trim()),
+    save: async () => {
+      const res = await fetch("/api/settings/user", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timezone }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; timezone?: string };
+      if (!res.ok) throw new Error(body.error ?? "Timezone could not be saved.");
+      if (!body.timezone) throw new Error("Timezone could not be confirmed.");
+      setSavedTimezone(body.timezone);
+      setTimezone(body.timezone);
+      router.refresh();
+    },
+    discard: () => setTimezone(savedTimezone),
+  });
+
+  useSettingsSaveSection({
+    id: "device-notifications",
+    dirty: !sameSettingsValue(device, savedDevice),
+    valid: true,
+    save: async () => {
+      window.localStorage.setItem(DEVICE_NOTIFICATION_STORAGE_KEY, JSON.stringify(device));
+      const confirmed = readDeviceNotificationSettings(window.localStorage.getItem(DEVICE_NOTIFICATION_STORAGE_KEY));
+      if (!sameSettingsValue(confirmed, device)) {
+        throw new Error("Device notification choices could not be confirmed.");
+      }
+      setSavedDevice(confirmed);
+      setDevice(confirmed);
+    },
+    discard: () => setDevice(savedDevice),
+  });
 
   const hasCase = !!caseSettings?.case_id;
   const showCommunication = hasCase && (appMode === "coparenting" || appMode === "solo_coparenting");
   const showCustodySchedule = hasCase && (appMode === "coparenting" || appMode === "solo_coparenting");
 
-  const caseDirty =
-    hasCase &&
-    caseSettings &&
-    (messageDelay !== caseSettings.message_delay_minutes ||
-      aiLevel !== caseSettings.ai_moderation_level ||
-      (messagingWindowStart || "") !== (caseSettings.messaging_window_start ?? "") ||
-      (messagingWindowEnd || "") !== (caseSettings.messaging_window_end ?? "") ||
-      quietHoursEnabled !== caseSettings.quiet_hours_enabled);
-
-  async function saveCaseSettings() {
-    if (!hasCase || !caseDirty) return;
-    setSettingsSaving(true);
-    try {
-      const res = await fetch("/api/cases/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: appMode,
-          app_mode: appMode,
-          message_delay_minutes: messageDelay,
-          ai_moderation_level: aiLevel,
-          messaging_window_start: messagingWindowStart || null,
-          messaging_window_end: messagingWindowEnd || null,
-          quiet_hours_enabled: quietHoursEnabled,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showErrorToast((err as { error?: string }).error ?? "Failed to save");
-        return;
-      }
-      setCaseSettings((prev) =>
-        prev
-          ? {
-              ...prev,
-              app_mode: appMode,
-              message_delay_minutes: messageDelay,
-              ai_moderation_level: aiLevel,
-              messaging_window_start: messagingWindowStart || null,
-              messaging_window_end: messagingWindowEnd || null,
-              quiet_hours_enabled: quietHoursEnabled,
-            }
-          : null
-      );
-      router.refresh();
-      showSuccessToast("Settings saved");
-    } finally {
-      setSettingsSaving(false);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <SettingsNav value={tab} onChange={(id) => replaceQuery(id as SettingsTabId)} />
       <div className={`${SETTINGS_MAX_WIDTH} min-w-0 flex-1 space-y-4`}>
-        {caseDirty ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E8E4DC] bg-[#F7F5F1] px-3 py-2">
-            <p className="text-sm text-[#2D3436]">You have unsaved communication or Sage settings.</p>
-            <SettingsActionButton type="button" variant="primary" onClick={() => void saveCaseSettings()} disabled={settingsSaving}>
-              {settingsSaving ? "Saving…" : "Save"}
-            </SettingsActionButton>
-          </div>
-        ) : null}
+        <SettingsSaveBar />
 
         <SettingsTabPanel hidden={tab !== "account"} title="Account" description="Your login, timezone, and account security">
           <SettingsSubsectionStack>
@@ -352,7 +295,13 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
               </div>
             </SettingsSubsection>
             <SettingsSubsection icon={KeyRound} title="Security">
-              <SettingsActionButton type="button" onClick={() => router.push("/settings/change-password")}>
+              <SettingsActionButton
+                type="button"
+                onClick={() => {
+                  if (!confirmLeave()) return;
+                  router.push("/settings/change-password");
+                }}
+              >
                 Change Password
               </SettingsActionButton>
             </SettingsSubsection>
@@ -427,16 +376,21 @@ export function SettingsContent({ profile, userId = null }: SettingsContentProps
             <div className="space-y-4">
             <SettingsCheckbox
               id="push_notifications"
-              checked={pushNotifications}
-              onChange={setPushNotifications}
+              checked={device.pushNotifications}
+              onChange={(checked) => setDevice((current) => ({ ...current, pushNotifications: checked }))}
               label="Push notifications"
             />
             <SettingsRow
               label="Notification frequency"
               value={
                 <SettingsSelect
-                  value={notificationFrequency}
-                  onChange={(event) => setNotificationFrequency(event.target.value as "immediate" | "daily")}
+                  value={device.notificationFrequency}
+                  onChange={(event) =>
+                    setDevice((current) => ({
+                      ...current,
+                      notificationFrequency: event.target.value === "daily" ? "daily" : "immediate",
+                    }))
+                  }
                 >
                   <option value="immediate">Immediate</option>
                   <option value="daily">Daily digest</option>

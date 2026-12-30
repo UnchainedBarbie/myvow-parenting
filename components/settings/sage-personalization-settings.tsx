@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Heart, Sparkles, Target } from "lucide-react";
-import { showErrorToast } from "@/components/ui/toaster";
 import {
   SETTINGS_SUPPORTING,
   SettingsCheckbox,
@@ -11,6 +10,7 @@ import {
   SettingsSubsection,
   SettingsSubsectionStack,
 } from "@/components/settings/settings-ui";
+import { useSettingsSaveSection } from "@/components/settings/settings-save";
 import {
   COACHING_STYLE_OPTIONS,
   DEFAULT_SAGE_PERSONALIZATION,
@@ -23,8 +23,23 @@ import {
   type RelationshipDynamics,
   type SagePersonalization,
 } from "@/lib/sage/personalization";
+import { sameSettingsValue } from "@/lib/settings/save-session";
+
+function prefsFromResponse(data: Record<string, unknown>): SagePersonalization {
+  return {
+    parentingApproach: (data.parentingApproach as ParentingApproach | null) ?? null,
+    relationshipDynamics: (data.relationshipDynamics as RelationshipDynamics | null) ?? null,
+    safetyConcerns: data.safetyConcerns === true,
+    communicationRestrictions: data.communicationRestrictions === true,
+    goals: Array.isArray(data.goals) ? (data.goals as PersonalGoal[]) : [],
+    coachingStyle: (data.coachingStyle as CoachingStyle) ?? "balanced",
+    vowGuidance: data.vowGuidance !== false,
+    proactiveCoaching: data.proactiveCoaching !== false,
+  };
+}
 
 export function SagePersonalizationSettings() {
+  const [saved, setSaved] = useState<SagePersonalization>({ ...DEFAULT_SAGE_PERSONALIZATION, goals: [] });
   const [prefs, setPrefs] = useState<SagePersonalization>({ ...DEFAULT_SAGE_PERSONALIZATION, goals: [] });
   const [loaded, setLoaded] = useState(false);
 
@@ -34,16 +49,9 @@ export function SagePersonalizationSettings() {
       .then((res) => res.json())
       .then((data) => {
         if (cancelled || !data || data.error) return;
-        setPrefs({
-          parentingApproach: data.parentingApproach ?? null,
-          relationshipDynamics: data.relationshipDynamics ?? null,
-          safetyConcerns: data.safetyConcerns === true,
-          communicationRestrictions: data.communicationRestrictions === true,
-          goals: Array.isArray(data.goals) ? data.goals : [],
-          coachingStyle: data.coachingStyle ?? "balanced",
-          vowGuidance: data.vowGuidance !== false,
-          proactiveCoaching: data.proactiveCoaching !== false,
-        });
+        const next = prefsFromResponse(data as Record<string, unknown>);
+        setSaved(next);
+        setPrefs(next);
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
@@ -53,25 +61,33 @@ export function SagePersonalizationSettings() {
     };
   }, []);
 
-  async function save(patch: Partial<SagePersonalization>) {
-    const previous = prefs;
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    const res = await fetch("/api/settings/sage-personalization", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (!res.ok) {
-      setPrefs(previous);
-      const err = await res.json().catch(() => ({}));
-      showErrorToast((err as { error?: string }).error ?? "Could not save Sage preferences");
-    }
-  }
+  useSettingsSaveSection({
+    id: "sage-personalization",
+    dirty: loaded && !sameSettingsValue(prefs, saved),
+    valid: true,
+    save: async () => {
+      const res = await fetch("/api/settings/sage-personalization", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(prefs),
+      });
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Could not save Sage preferences");
+      const confirmed = prefsFromResponse(body);
+      const expected = { ...prefs, goals: [...prefs.goals].sort() };
+      const actual = { ...confirmed, goals: [...confirmed.goals].sort() };
+      if (!sameSettingsValue(actual, expected)) {
+        throw new Error("Sage preferences could not be confirmed.");
+      }
+      setSaved(confirmed);
+      setPrefs(confirmed);
+    },
+    discard: () => setPrefs(saved),
+  });
 
   function toggleGoal(goal: PersonalGoal, checked: boolean) {
     const goals = checked ? [...new Set([...prefs.goals, goal])] : prefs.goals.filter((item) => item !== goal);
-    void save({ goals });
+    setPrefs((current) => ({ ...current, goals }));
   }
 
   return (
@@ -93,7 +109,7 @@ export function SagePersonalizationSettings() {
                 disabled={!loaded}
                 onChange={(event) => {
                   const value = event.target.value as ParentingApproach | "";
-                  void save({ parentingApproach: value || null });
+                  setPrefs((current) => ({ ...current, parentingApproach: value || null }));
                 }}
               >
                 <option value="">Not selected</option>
@@ -118,7 +134,7 @@ export function SagePersonalizationSettings() {
                 disabled={!loaded}
                 onChange={(event) => {
                   const value = event.target.value as RelationshipDynamics | "";
-                  void save({ relationshipDynamics: value || null });
+                  setPrefs((current) => ({ ...current, relationshipDynamics: value || null }));
                 }}
               >
                 <option value="">Not selected</option>
@@ -133,14 +149,14 @@ export function SagePersonalizationSettings() {
           <SettingsCheckbox
             id="safety_concerns"
             checked={prefs.safetyConcerns}
-            onChange={(checked) => void save({ safetyConcerns: checked })}
+            onChange={(checked) => setPrefs((current) => ({ ...current, safetyConcerns: checked }))}
             label="Safety concerns should be considered"
             description="Sage will not treat this as ordinary conflict."
           />
           <SettingsCheckbox
             id="communication_restrictions"
             checked={prefs.communicationRestrictions}
-            onChange={(checked) => void save({ communicationRestrictions: checked })}
+            onChange={(checked) => setPrefs((current) => ({ ...current, communicationRestrictions: checked }))}
             label="Communication restrictions should be considered"
             description="Sage will stay within existing limits and any court orders."
           />
@@ -178,7 +194,9 @@ export function SagePersonalizationSettings() {
               <SettingsSelect
                 value={prefs.coachingStyle}
                 disabled={!loaded}
-                onChange={(event) => void save({ coachingStyle: event.target.value as CoachingStyle })}
+                onChange={(event) =>
+                  setPrefs((current) => ({ ...current, coachingStyle: event.target.value as CoachingStyle }))
+                }
               >
                 {COACHING_STYLE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -194,14 +212,14 @@ export function SagePersonalizationSettings() {
           <SettingsCheckbox
             id="vow_guidance"
             checked={prefs.vowGuidance}
-            onChange={(checked) => void save({ vowGuidance: checked })}
+            onChange={(checked) => setPrefs((current) => ({ ...current, vowGuidance: checked }))}
             label="Personal vow guidance"
             info="Sage may privately help you notice when a proposed action aligns or conflicts with your own vows."
           />
           <SettingsCheckbox
             id="proactive_coaching"
             checked={prefs.proactiveCoaching}
-            onChange={(checked) => void save({ proactiveCoaching: checked })}
+            onChange={(checked) => setPrefs((current) => ({ ...current, proactiveCoaching: checked }))}
             label="Proactive coaching"
             info="Sage may offer private guidance when a message or proposed reply is a chance to reflect, de-escalate, or set a boundary."
           />

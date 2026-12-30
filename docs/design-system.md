@@ -82,10 +82,31 @@ The explanation opens on hover, click, tap, or keyboard focus, and closes with E
 
 Keep a concise description visible when a person needs it to understand the setting. Keep safety warnings, errors, active statuses, consent requirements, and consequential action confirmations visible. Do not add an information icon to every field.
 
+## Explicit Settings saving
+
+Explicit saving is the universal standard for editable Settings. Changes stay local until the person chooses Save Changes. This applies to Account, Family, Communication, Sage, Parenting Schedule, Notifications, and Subscription.
+
+- Use the shared `SettingsSaveBar` from `components/settings/settings-save.tsx`.
+- Show Save Changes and Discard whenever unsaved changes exist.
+- Place the bar at the top of the Settings content column on desktop and mobile, using the same typography and button styles as other Settings actions.
+- Disable Save Changes when there are no changes or validation fails.
+- Save related fields together in one validated request wherever possible.
+- Keep unsaved changes when switching Settings tabs.
+- Warn before leaving Settings with unsaved changes.
+- Prevent overlapping save requests.
+- Show a concise confirmation only after persistence is confirmed.
+- Keep unsaved edits if saving fails, and allow the person to retry.
+- Discard restores the last successfully saved values.
+
+Actions that already require an explicit button or confirmation stay independent of the save bar. Examples include connecting or disconnecting Gmail, activating a communication channel, starting or ending a break, sending invitations, deleting records, changing a password, and managing a subscription. Editable forms inside those workflows still require explicit submission. Do not save Settings automatically.
+
+Communication hours save the enabled status, start time, and end time together. Identify an overnight window before saving. Opening, editing, or closing a time picker updates local draft state only. Closing the picker does not save the setting or release deferred notifications. Discard restores the last saved window without releasing notifications. Failed saves leave deferred notifications unchanged.
+
 ## Reusable Settings components
 
 Defined in `components/settings/settings-ui.tsx`:
 
+- `SettingsSaveBar` — shared Save Changes and Discard bar for unsaved Settings edits
 - `SettingsNav` — vertical desktop tabs and a compact mobile section selector
 - `SettingsInfo` — subtle circled information icon for hover, click, tap, and keyboard explanations
 - `SettingsSubsection` — subsection heading, optional sage-green icon, optional information icon, and optional action

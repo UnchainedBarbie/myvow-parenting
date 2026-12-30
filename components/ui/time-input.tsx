@@ -111,7 +111,9 @@ export const TimeInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
     const [position, setPosition] = useState({ top: 0, left: 0 });
     const normalized =
       typeof value === "string" ? normalizeTimeInputValue(value) : parseTimeInput(draft) ?? normalizeTimeInputValue(draft);
-    const parts = twelveHourParts(normalized) ?? { hour: "12", minute: "00", period: "PM" as TimePeriod };
+    const draftValue = parseTimeInput(draft) ?? normalizeTimeInputValue(draft) ?? normalized;
+    const parts = twelveHourParts(draftValue) ?? { hour: "12", minute: "00", period: "PM" as TimePeriod };
+    const wasOpen = useRef(false);
 
     const setInputRef = useCallback(
       (node: HTMLInputElement | null) => {
@@ -150,10 +152,21 @@ export const TimeInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
         const hour = next.hour ?? parts.hour;
         const minute = next.minute ?? parts.minute;
         const period = next.period ?? parts.period;
-        commit(composeTimeValue(hour, minute, period));
+        const composed = composeTimeValue(hour, minute, period);
+        if (!composed) return;
+        setDraft(formatTimeInputDisplay(composed));
+        emitChange(onChange, composed);
       },
-      [commit, parts.hour, parts.minute, parts.period]
+      [onChange, parts.hour, parts.minute, parts.period]
     );
+
+    useEffect(() => {
+      if (wasOpen.current && !open) {
+        const parsed = parseTimeInput(draft) ?? normalizeTimeInputValue(draft);
+        if (parsed && parsed !== normalized) commit(parsed);
+      }
+      wasOpen.current = open;
+    }, [open, draft, normalized, commit]);
 
     useEffect(() => {
       if (!open) return;
@@ -270,7 +283,12 @@ export const TimeInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={handleClick}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraft(next);
+            const parsed = parseTimeInput(next) ?? normalizeTimeInputValue(next);
+            if (parsed) emitChange(onChange, parsed);
+          }}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
           className={cn(

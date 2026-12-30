@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Copy, KeyRound, UserRound, Users } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/toaster";
 import { CoparentManagement } from "@/components/settings/coparent-management";
+import { useOptionalSettingsSave, useSettingsSaveSection } from "@/components/settings/settings-save";
+import { sameSettingsValue } from "@/lib/settings/save-session";
 import {
   SETTINGS_MAX_WIDTH,
   SETTINGS_SUPPORTING,
@@ -69,7 +71,7 @@ export function FamilyManagement() {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSending, setInviteSending] = useState(false);
   const [inviteSent, setInviteSent] = useState<string | null>(null);
-  const [sageToneSaving, setSageToneSaving] = useState(false);
+  const [editSageTone, setEditSageTone] = useState("default");
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FamilyChild | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -79,7 +81,10 @@ export function FamilyManagement() {
   const [codeRotating, setCodeRotating] = useState(false);
   const [kidsLabelUser, setKidsLabelUser] = useState("Mom");
   const [kidsLabelCoparent, setKidsLabelCoparent] = useState("Dad");
+  const [savedKidsLabelUser, setSavedKidsLabelUser] = useState("Mom");
+  const [savedKidsLabelCoparent, setSavedKidsLabelCoparent] = useState("Dad");
   const [kidsLabelsSaving, setKidsLabelsSaving] = useState(false);
+  const settingsSave = useOptionalSettingsSave();
 
   const load = useCallback(async () => {
     try {
@@ -132,8 +137,14 @@ export function FamilyManagement() {
       .then((res) => res.json().catch(() => ({})))
       .then((data: { kids_label_user?: string | null; kids_label_coparent?: string | null }) => {
         if (cancelled) return;
-        if (data.kids_label_user) setKidsLabelUser(data.kids_label_user);
-        if (data.kids_label_coparent) setKidsLabelCoparent(data.kids_label_coparent);
+        if (data.kids_label_user) {
+          setKidsLabelUser(data.kids_label_user);
+          setSavedKidsLabelUser(data.kids_label_user);
+        }
+        if (data.kids_label_coparent) {
+          setKidsLabelCoparent(data.kids_label_coparent);
+          setSavedKidsLabelCoparent(data.kids_label_coparent);
+        }
       });
     return () => {
       cancelled = true;
@@ -145,6 +156,7 @@ export function FamilyManagement() {
     setEditFirstName(child.first_name);
     setEditDob(child.date_of_birth ? String(child.date_of_birth).slice(0, 10) : "");
     setEditGrade(child.grade_level ?? "");
+    setEditSageTone(child.kid_sage_tone ?? "default");
     setEditError(null);
     setPin("");
     setPinError(null);
@@ -183,6 +195,7 @@ export function FamilyManagement() {
           first_name: first,
           date_of_birth: editDob || null,
           grade_level: editGrade || null,
+          kid_sage_tone: editSageTone === "younger" || editSageTone === "older" ? editSageTone : "default",
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -331,27 +344,6 @@ export function FamilyManagement() {
     await refreshSelected(selectedChild.id);
   }
 
-  async function saveSageTone(value: string) {
-    if (!selectedChild) return;
-    const tone = value === "younger" || value === "default" || value === "older" ? value : "default";
-    setSageToneSaving(true);
-    try {
-      const res = await fetch(`/api/children/${selectedChild.id}/update`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kid_sage_tone: tone }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showErrorToast((data as { error?: string }).error ?? "Failed to save Sage tone");
-        return;
-      }
-      await refreshSelected(selectedChild.id);
-    } finally {
-      setSageToneSaving(false);
-    }
-  }
-
   async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -422,11 +414,48 @@ export function FamilyManagement() {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) showErrorToast((data as { error?: string }).error ?? "Failed to save");
+      if (!res.ok) {
+        const message = (data as { error?: string }).error ?? "Failed to save";
+        if (settingsSave) throw new Error(message);
+        showErrorToast(message);
+        return;
+      }
+      const confirmed = (await fetch("/api/case-details").then((response) => response.json().catch(() => ({})))) as {
+        kids_label_user?: string | null;
+        kids_label_coparent?: string | null;
+      };
+      const expectedUser = kidsLabelUser.trim() || null;
+      const expectedCoparent = kidsLabelCoparent.trim() || null;
+      if ((confirmed.kids_label_user ?? null) !== expectedUser || (confirmed.kids_label_coparent ?? null) !== expectedCoparent) {
+        throw new Error("Kids labels could not be confirmed.");
+      }
+      const nextUser = confirmed.kids_label_user ?? kidsLabelUser;
+      const nextCoparent = confirmed.kids_label_coparent ?? kidsLabelCoparent;
+      setKidsLabelUser(nextUser);
+      setKidsLabelCoparent(nextCoparent);
+      setSavedKidsLabelUser(nextUser);
+      setSavedKidsLabelCoparent(nextCoparent);
+    } catch (error) {
+      if (settingsSave) throw error;
+      showErrorToast(error instanceof Error ? error.message : "Failed to save");
     } finally {
       setKidsLabelsSaving(false);
     }
   }
+
+  useSettingsSaveSection({
+    id: "family-kids-labels",
+    dirty: !sameSettingsValue(
+      { user: kidsLabelUser, coparent: kidsLabelCoparent },
+      { user: savedKidsLabelUser, coparent: savedKidsLabelCoparent }
+    ),
+    valid: true,
+    save: saveKidsLabels,
+    discard: () => {
+      setKidsLabelUser(savedKidsLabelUser);
+      setKidsLabelCoparent(savedKidsLabelCoparent);
+    },
+  });
 
   return (
     <div className={`${SETTINGS_MAX_WIDTH} space-y-6`}>
@@ -528,9 +557,11 @@ export function FamilyManagement() {
             <SettingsInput className="h-8 w-24" value={kidsLabelUser} onChange={(event) => setKidsLabelUser(event.target.value)} />
             <span className={SETTINGS_SUPPORTING}>and the other parent</span>
             <SettingsInput className="h-8 w-24" value={kidsLabelCoparent} onChange={(event) => setKidsLabelCoparent(event.target.value)} />
-            <SettingsActionButton type="button" onClick={() => void saveKidsLabels()} disabled={kidsLabelsSaving}>
-              {kidsLabelsSaving ? "Saving…" : "Save"}
-            </SettingsActionButton>
+            {settingsSave ? null : (
+              <SettingsActionButton type="button" onClick={() => void saveKidsLabels()} disabled={kidsLabelsSaving}>
+                {kidsLabelsSaving ? "Saving…" : "Save"}
+              </SettingsActionButton>
+            )}
           </div>
         </SettingsSubsection>
       </SettingsSubsectionStack>
@@ -597,6 +628,22 @@ export function FamilyManagement() {
                   </SettingsSelect>
                 </div>
               </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-medium text-[#2D3436]">Sage tone</span>
+                  <SettingsInfo about="Sage tone">
+                    Controls how Sage communicates with this child: simpler language for younger children, more direct for older ones.
+                  </SettingsInfo>
+                </div>
+                <SettingsSelect
+                  value={editSageTone}
+                  onChange={(event) => setEditSageTone(event.target.value)}
+                >
+                  <option value="younger">Younger</option>
+                  <option value="default">Default</option>
+                  <option value="older">Older</option>
+                </SettingsSelect>
+              </div>
               {editError ? <p className="text-sm text-[#C3442D]">{editError}</p> : null}
               <SettingsActionButton type="submit" variant="primary" disabled={editSaving}>{editSaving ? "Saving…" : "Save"}</SettingsActionButton>
             </form>
@@ -658,24 +705,6 @@ export function FamilyManagement() {
                 </button>
                 <p className={SETTINGS_SUPPORTING}>Set status to Active. You manage their information.</p>
               </div>
-            </div>
-
-            <div className="space-y-2 border-t border-[#E8E4DC] pt-4">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-medium text-[#2D3436]">Sage tone</span>
-                <SettingsInfo about="Sage tone">
-                  Controls how Sage communicates with this child: simpler language for younger children, more direct for older ones.
-                </SettingsInfo>
-              </div>
-              <SettingsSelect
-                value={selectedChild.kid_sage_tone ?? "default"}
-                disabled={sageToneSaving}
-                onChange={(event) => void saveSageTone(event.target.value)}
-              >
-                <option value="younger">Younger</option>
-                <option value="default">Default</option>
-                <option value="older">Older</option>
-              </SettingsSelect>
             </div>
 
             <div className="flex justify-between gap-2 border-t border-[#E8E4DC] pt-4">

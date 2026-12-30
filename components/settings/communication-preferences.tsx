@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clock, Pause, Send } from "lucide-react";
 import { TimeInput } from "@/components/ui/time-input";
 import { showErrorToast } from "@/components/ui/toaster";
@@ -13,9 +13,11 @@ import {
   SettingsSubsection,
   SettingsSubsectionStack,
 } from "@/components/settings/settings-ui";
-import { communicationHoursWindowLabel } from "@/lib/communication/hours";
+import { useSettingsSaveSection } from "@/components/settings/settings-save";
+import { parseClockMinutes } from "@/lib/communication/hours";
 import { URGENT_DISCLAIMER } from "@/lib/communication/urgent";
 import { COOL_OFF_HOUR_OPTIONS, SCHEDULED_SEND_TIMING_NOTE, sendingDelayLabel } from "@/lib/communication/sending-delay";
+import { communicationHoursDraftError, communicationHoursDraftLabel, sameSettingsValue } from "@/lib/settings/save-session";
 
 type UserPrefs = {
   delivery_window_enabled: boolean;
@@ -32,8 +34,22 @@ type HeldSend = {
   last_error?: string | null;
 };
 
+function prefsFromResponse(userData: Record<string, unknown>): UserPrefs {
+  return {
+    delivery_window_enabled: userData.delivery_window_enabled === true,
+    delivery_start_time: typeof userData.delivery_start_time === "string" ? userData.delivery_start_time : null,
+    delivery_end_time: typeof userData.delivery_end_time === "string" ? userData.delivery_end_time : null,
+    sending_delay_minutes: Number(userData.sending_delay_minutes ?? 0),
+  };
+}
+
+function clockValue(value: string | null | undefined): string {
+  return (value ?? "").slice(0, 5);
+}
+
 export function CommunicationPreferences({ showCommunication }: { showCommunication: boolean }) {
-  const [prefs, setPrefs] = useState<UserPrefs | null>(null);
+  const [saved, setSaved] = useState<UserPrefs | null>(null);
+  const [draft, setDraft] = useState<UserPrefs | null>(null);
   const [coolOffActive, setCoolOffActive] = useState<{ ends_at: string } | null>(null);
   const [showCoolOffSelector, setShowCoolOffSelector] = useState(false);
   const [startingCoolOff, setStartingCoolOff] = useState(false);
@@ -41,19 +57,46 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
   const [endingCoolOff, setEndingCoolOff] = useState(false);
   const [heldSends, setHeldSends] = useState<HeldSend[]>([]);
   const [confirmingHeld, setConfirmingHeld] = useState(false);
+  const dirtyRef = useRef(false);
 
-  async function reload() {
-    const [userData, coolData, sendData] = await Promise.all([
-      fetch("/api/settings/user").then((r) => r.json()),
+  const dirty = Boolean(saved && draft && !sameSettingsValue(
+    {
+      ...draft,
+      delivery_start_time: clockValue(draft.delivery_start_time),
+      delivery_end_time: clockValue(draft.delivery_end_time),
+    },
+    {
+      ...saved,
+      delivery_start_time: clockValue(saved.delivery_start_time),
+      delivery_end_time: clockValue(saved.delivery_end_time),
+    }
+  ));
+  dirtyRef.current = dirty;
+  const hoursError = draft
+    ? communicationHoursDraftError({
+        enabled: draft.delivery_window_enabled,
+        start: draft.delivery_start_time,
+        end: draft.delivery_end_time,
+      })
+    : null;
+  const hoursLabel = draft
+    ? communicationHoursDraftLabel({
+        enabled: draft.delivery_window_enabled,
+        start: draft.delivery_start_time,
+        end: draft.delivery_end_time,
+      })
+    : null;
+  const startMinutes = parseClockMinutes(draft?.delivery_start_time);
+  const endMinutes = parseClockMinutes(draft?.delivery_end_time);
+  const overnight = Boolean(
+    draft?.delivery_window_enabled && startMinutes != null && endMinutes != null && endMinutes < startMinutes
+  );
+
+  async function reloadOperational() {
+    const [coolData, sendData] = await Promise.all([
       fetch("/api/messages/cool-off").then((r) => r.json()),
       fetch("/api/messages/scheduled-sends").then((r) => r.json()).catch(() => ({ sends: [] })),
     ]);
-    setPrefs({
-      delivery_window_enabled: userData.delivery_window_enabled ?? false,
-      delivery_start_time: userData.delivery_start_time ?? null,
-      delivery_end_time: userData.delivery_end_time ?? null,
-      sending_delay_minutes: userData.sending_delay_minutes ?? 0,
-    });
     setCoolOffActive((coolData as { active?: { ends_at: string } }).active ?? null);
     setHeldSends(
       Array.isArray((sendData as { sends?: HeldSend[] }).sends)
@@ -62,29 +105,61 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
     );
   }
 
+  async function reload() {
+    const userData = await fetch("/api/settings/user").then((r) => r.json());
+    const next = prefsFromResponse(userData as Record<string, unknown>);
+    setSaved(next);
+    if (!dirtyRef.current) setDraft(next);
+    await reloadOperational();
+  }
+
   useEffect(() => {
     void reload();
   }, []);
 
-  async function saveUserSetting(field: string, value: boolean | string | number) {
-    const res = await fetch("/api/settings/user", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: value }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showErrorToast((err as { error?: string }).error ?? "Could not save this preference");
-      await reload();
-      return;
-    }
-    setPrefs((prev) => (prev ? { ...prev, [field]: value } : prev));
-    await reload();
-  }
+  useSettingsSaveSection({
+    id: "communication-preferences",
+    dirty: showCommunication && dirty,
+    valid: !hoursError,
+    save: async () => {
+      if (!draft) return;
+      if (hoursError) throw new Error(hoursError);
+      const start = clockValue(draft.delivery_start_time) || clockValue(saved?.delivery_start_time);
+      const end = clockValue(draft.delivery_end_time) || clockValue(saved?.delivery_end_time);
+      const res = await fetch("/api/settings/user", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          delivery_window_enabled: draft.delivery_window_enabled,
+          delivery_start_time: start,
+          delivery_end_time: end,
+          sending_delay_minutes: draft.sending_delay_minutes,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Could not save communication preferences");
+      const confirmed = prefsFromResponse(body);
+      if (
+        confirmed.delivery_window_enabled !== draft.delivery_window_enabled ||
+        confirmed.sending_delay_minutes !== draft.sending_delay_minutes ||
+        (draft.delivery_window_enabled &&
+          (clockValue(confirmed.delivery_start_time) !== start || clockValue(confirmed.delivery_end_time) !== end))
+      ) {
+        throw new Error("Communication preferences could not be confirmed.");
+      }
+      setSaved(confirmed);
+      setDraft(confirmed);
+    },
+    discard: () => {
+      if (saved) setDraft(saved);
+    },
+  });
 
   if (!showCommunication) {
     return <p className={SETTINGS_SUPPORTING}>Communication preferences are available when this case includes a co-parent.</p>;
   }
+
+  const prefs = draft;
 
   return (
     <SettingsSubsectionStack>
@@ -98,7 +173,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
           <SettingsCheckbox
             id="communication_hours_enabled"
             checked={prefs?.delivery_window_enabled ?? false}
-            onChange={(checked) => void saveUserSetting("delivery_window_enabled", checked)}
+            onChange={(checked) => setDraft((prev) => (prev ? { ...prev, delivery_window_enabled: checked } : prev))}
             label="Limit routine notifications to certain hours"
             description="Only routine notices wait until these hours."
             info="Messages are still received, saved, and available when you open MyVow."
@@ -112,22 +187,27 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                   <TimeInput
                     aria-label="Notification start time"
                     value={prefs.delivery_start_time ?? ""}
-                    onChange={(event) => void saveUserSetting("delivery_start_time", event.target.value)}
+                    onChange={(event) =>
+                      setDraft((prev) => (prev ? { ...prev, delivery_start_time: event.target.value || null } : prev))
+                    }
                   />
                   <span className={SETTINGS_SUPPORTING}>to</span>
                   <TimeInput
                     aria-label="Notification end time"
                     value={prefs.delivery_end_time ?? ""}
-                    onChange={(event) => void saveUserSetting("delivery_end_time", event.target.value)}
+                    onChange={(event) =>
+                      setDraft((prev) => (prev ? { ...prev, delivery_end_time: event.target.value || null } : prev))
+                    }
                   />
                 </div>
               }
             />
           ) : null}
-          {prefs?.delivery_window_enabled &&
-          communicationHoursWindowLabel(prefs.delivery_start_time, prefs.delivery_end_time) ? (
+          {hoursError ? <p className="text-sm text-[#C3442D]">{hoursError}</p> : null}
+          {hoursLabel ? <p className={SETTINGS_SUPPORTING}>{hoursLabel}</p> : null}
+          {overnight ? (
             <p className={SETTINGS_SUPPORTING}>
-              {communicationHoursWindowLabel(prefs.delivery_start_time, prefs.delivery_end_time)}
+              This is an overnight window. Routine notices continue after midnight until the end time.
             </p>
           ) : null}
           <p className={SETTINGS_SUPPORTING}>{URGENT_DISCLAIMER}</p>
@@ -147,7 +227,9 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
             value={
               <SettingsSelect
                 value={String(prefs?.sending_delay_minutes ?? 0)}
-                onChange={(event) => void saveUserSetting("sending_delay_minutes", Number(event.target.value))}
+                onChange={(event) =>
+                  setDraft((prev) => (prev ? { ...prev, sending_delay_minutes: Number(event.target.value) } : prev))
+                }
               >
                 {[0, 5, 15, 30, 60].map((minutes) => (
                   <option key={minutes} value={minutes}>
@@ -182,7 +264,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                           const err = await res.json().catch(() => ({}));
                           showErrorToast((err as { error?: string }).error ?? "Could not cancel this message");
                         }
-                        await reload();
+                        await reloadOperational();
                       }}
                     >
                       Cancel
@@ -206,7 +288,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                         const err = await res.json().catch(() => ({}));
                         showErrorToast((err as { error?: string }).error ?? "Could not confirm held messages");
                       }
-                      await reload();
+                      await reloadOperational();
                     } finally {
                       setConfirmingHeld(false);
                     }
@@ -267,7 +349,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                         if (res.ok && data.ends_at) {
                           setCoolOffActive({ ends_at: data.ends_at });
                           setShowCoolOffSelector(false);
-                          await reload();
+                          await reloadOperational();
                         } else {
                           showErrorToast((data as { error?: string }).error ?? "Could not start the break.");
                         }
@@ -305,7 +387,7 @@ export function CommunicationPreferences({ showCommunication }: { showCommunicat
                     });
                     if (res.ok) {
                       setCoolOffActive(null);
-                      await reload();
+                      await reloadOperational();
                     }
                   } finally {
                     setEndingCoolOff(false);

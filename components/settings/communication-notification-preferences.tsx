@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Mail } from "lucide-react";
-import { showErrorToast } from "@/components/ui/toaster";
 import {
   SettingsCheckbox,
   SettingsRow,
   SettingsSubsection,
 } from "@/components/settings/settings-ui";
+import { useSettingsSaveSection } from "@/components/settings/settings-save";
+import { sameSettingsValue } from "@/lib/settings/save-session";
 
 type NotificationPreferences = {
   incomingCommunications: boolean;
@@ -29,6 +30,7 @@ const PREF_LABELS: { key: keyof NotificationPreferences; label: string }[] = [
 
 export function CommunicationNotificationPreferences() {
   const [email, setEmail] = useState<string | null>(null);
+  const [saved, setSaved] = useState<NotificationPreferences | null>(null);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
 
   const load = useCallback(async () => {
@@ -39,6 +41,7 @@ export function CommunicationNotificationPreferences() {
     };
     if (!res.ok) return;
     setEmail(body.notificationEmail ?? null);
+    setSaved(body.notificationPreferences ?? null);
     setPrefs(body.notificationPreferences ?? null);
   }, []);
 
@@ -46,20 +49,33 @@ export function CommunicationNotificationPreferences() {
     void load();
   }, [load]);
 
-  async function savePreference(key: keyof NotificationPreferences, value: boolean) {
-    if (!prefs) return;
-    const next = { ...prefs, [key]: value };
-    setPrefs(next);
-    const res = await fetch("/api/communication-channels", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notificationPreferences: next }),
-    });
-    if (!res.ok) {
-      showErrorToast("Notification preferences could not be saved.");
-      await load();
-    }
-  }
+  useSettingsSaveSection({
+    id: "email-notices",
+    dirty: Boolean(saved && prefs && !sameSettingsValue(saved, prefs)),
+    valid: true,
+    save: async () => {
+      if (!prefs) return;
+      const res = await fetch("/api/communication-channels", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationPreferences: prefs }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        notificationPreferences?: NotificationPreferences;
+      };
+      if (!res.ok) throw new Error(body.error ?? "Notification preferences could not be saved.");
+      const confirmed = body.notificationPreferences ?? prefs;
+      if (!sameSettingsValue(confirmed, prefs)) {
+        throw new Error("Notification preferences could not be confirmed.");
+      }
+      setSaved(confirmed);
+      setPrefs(confirmed);
+    },
+    discard: () => {
+      if (saved) setPrefs(saved);
+    },
+  });
 
   return (
     <SettingsSubsection
@@ -74,7 +90,7 @@ export function CommunicationNotificationPreferences() {
             key={item.key}
             id={`notification-${item.key}`}
             checked={prefs?.[item.key] ?? item.key !== "outstandingSummaries"}
-            onChange={(checked) => void savePreference(item.key, checked)}
+            onChange={(checked) => setPrefs((current) => (current ? { ...current, [item.key]: checked } : current))}
             label={item.label}
           />
         ))}

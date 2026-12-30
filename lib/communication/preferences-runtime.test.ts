@@ -31,6 +31,23 @@ import { looksPotentiallyUrgent } from "@/lib/communication/urgent";
 const USER = "parent-1";
 const OTHER = "parent-2";
 const CASE = "case-1";
+const RealDate = Date;
+
+function installTestClock(now: Date): () => void {
+  const frozen = now.getTime();
+  class TestDate extends RealDate {
+    constructor(value?: string | number | Date) {
+      super(value === undefined ? frozen : value);
+    }
+    static now() {
+      return frozen;
+    }
+  }
+  globalThis.Date = TestDate as DateConstructor;
+  return () => {
+    globalThis.Date = RealDate;
+  };
+}
 
 async function main() {
   const denverMorning = new Date("2026-12-24T16:00:00.000Z"); // 09:00 America/Denver
@@ -101,19 +118,30 @@ async function main() {
   db.seed("cool_off", [
     { id: "c1", user_id: USER, is_active: true, ends_at: "2026-12-25T08:00:00.000Z", starts_at: "2026-12-25T04:00:00.000Z" },
   ]);
-  assert.ok(await loadActiveCoolOff(db as never, USER, denverNight));
-  const coolHold = await noticeHoldForRecipient(db as never, { userId: USER, now: denverNight });
-  assert.equal(coolHold.holdReason, "cool_off");
-  assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), "Sending is paused while you take a break. It will be available again when your break ends.");
-  assert.equal(await ordinarySendBlocked(db as never, { userId: USER, urgent: true }), null);
+  let restoreClock = installTestClock(denverNight);
+  try {
+    assert.ok(await loadActiveCoolOff(db as never, USER, denverNight));
+    assert.ok(await loadActiveCoolOff(db as never, USER));
+    const coolHold = await noticeHoldForRecipient(db as never, { userId: USER, now: denverNight });
+    assert.equal(coolHold.holdReason, "cool_off");
+    assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), "Sending is paused while you take a break. It will be available again when your break ends.");
+    assert.equal(await ordinarySendBlocked(db as never, { userId: USER, urgent: true }), null);
 
-  db.seed("structured_pauses", [
-    { id: "p1", conversation_id: "conv-1", mode: "user_mutual", created_by: OTHER, ends_at: "2026-12-26T00:00:00.000Z" },
-  ]);
-  assert.match(
-    (await ordinarySendBlocked(db as never, { userId: USER, conversationId: "conv-1", urgent: true })) ?? "",
-    /conversation is paused/
-  );
+    db.seed("structured_pauses", [
+      { id: "p1", conversation_id: "conv-1", mode: "user_mutual", created_by: OTHER, ends_at: "2026-12-26T00:00:00.000Z" },
+    ]);
+    assert.match(
+      (await ordinarySendBlocked(db as never, { userId: USER, conversationId: "conv-1", urgent: true })) ?? "",
+      /conversation is paused/
+    );
+
+    restoreClock();
+    restoreClock = installTestClock(new Date("2026-12-25T09:00:00.000Z"));
+    assert.equal(await loadActiveCoolOff(db as never, USER), null);
+    assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), null);
+  } finally {
+    restoreClock();
+  }
 
   db.seed("cases", [{ id: CASE, ingest_email: "case-1@ingest.example.com" }]);
   db.seed("communication_notification_preferences", [
@@ -124,43 +152,48 @@ async function main() {
       communication_platform: "ordinary_email",
     },
   ]);
-  const scheduled = await scheduleApprovedSend(db as never, {
-    userId: USER,
-    caseId: CASE,
-    sageItemId: "item-1",
-    proposalIndex: 0,
-    approvedText: "Pickup is at 5.",
-    recipientEmail: "other@example.com",
-    sendingChannel: "MyVow email",
-    sendAttemptId: "attempt-1",
-    reviewReceipt: null,
-    reviewStatus: "unavailable_acknowledged",
-    approvalSource: "sage",
-    delayMinutes: 15,
-  });
-  assert.ok(!("error" in scheduled));
-  const duplicate = await scheduleApprovedSend(db as never, {
-    userId: USER,
-    caseId: CASE,
-    sageItemId: "item-1",
-    proposalIndex: 0,
-    approvedText: "Pickup is at 5.",
-    recipientEmail: "other@example.com",
-    sendingChannel: "MyVow email",
-    sendAttemptId: "attempt-1",
-    reviewReceipt: null,
-    reviewStatus: "unavailable_acknowledged",
-    approvalSource: "sage",
-    delayMinutes: 15,
-  });
-  assert.ok(!("error" in duplicate));
-  assert.equal(duplicate.id, scheduled.id);
-  assert.equal(db.table("scheduled_outgoing_sends").length, 1);
-  assert.equal(db.table("scheduled_outgoing_sends")[0]?.approved_text, "Pickup is at 5.");
-  assert.equal(await holdScheduledSendsForBreak(db as never, USER), 1);
-  assert.equal(db.table("scheduled_outgoing_sends")[0]?.status, "held");
-  assert.equal(await cancelScheduledSend(db as never, { userId: USER, sageItemId: "item-1", proposalIndex: 0 }), true);
-  assert.equal(db.table("scheduled_outgoing_sends")[0]?.status, "cancelled");
+  restoreClock = installTestClock(denverNight);
+  try {
+    const scheduled = await scheduleApprovedSend(db as never, {
+      userId: USER,
+      caseId: CASE,
+      sageItemId: "item-1",
+      proposalIndex: 0,
+      approvedText: "Pickup is at 5.",
+      recipientEmail: "other@example.com",
+      sendingChannel: "MyVow email",
+      sendAttemptId: "attempt-1",
+      reviewReceipt: null,
+      reviewStatus: "unavailable_acknowledged",
+      approvalSource: "sage",
+      delayMinutes: 15,
+    });
+    assert.ok(!("error" in scheduled));
+    const duplicate = await scheduleApprovedSend(db as never, {
+      userId: USER,
+      caseId: CASE,
+      sageItemId: "item-1",
+      proposalIndex: 0,
+      approvedText: "Pickup is at 5.",
+      recipientEmail: "other@example.com",
+      sendingChannel: "MyVow email",
+      sendAttemptId: "attempt-1",
+      reviewReceipt: null,
+      reviewStatus: "unavailable_acknowledged",
+      approvalSource: "sage",
+      delayMinutes: 15,
+    });
+    assert.ok(!("error" in duplicate));
+    assert.equal(duplicate.id, scheduled.id);
+    assert.equal(db.table("scheduled_outgoing_sends").length, 1);
+    assert.equal(db.table("scheduled_outgoing_sends")[0]?.approved_text, "Pickup is at 5.");
+    assert.equal(await holdScheduledSendsForBreak(db as never, USER), 1);
+    assert.equal(db.table("scheduled_outgoing_sends")[0]?.status, "held");
+    assert.equal(await cancelScheduledSend(db as never, { userId: USER, sageItemId: "item-1", proposalIndex: 0 }), true);
+    assert.equal(db.table("scheduled_outgoing_sends")[0]?.status, "cancelled");
+  } finally {
+    restoreClock();
+  }
 
   db.tables.cool_off = [];
   db.tables.structured_pauses = [];
@@ -294,8 +327,16 @@ async function main() {
   db.seed("cool_off", [
     { id: "c1", user_id: USER, is_active: true, ends_at: "2026-12-25T08:00:00.000Z", starts_at: "2026-12-25T04:00:00.000Z" },
   ]);
-  const expired = await expireElapsedCoolOffs(db as never, new Date("2026-12-25T09:00:00.000Z"));
-  assert.deepEqual(expired, [USER]);
+  restoreClock = installTestClock(new Date("2026-12-25T09:00:00.000Z"));
+  try {
+    assert.equal(await loadActiveCoolOff(db as never, USER), null);
+    const expired = await expireElapsedCoolOffs(db as never, new Date("2026-12-25T09:00:00.000Z"));
+    assert.deepEqual(expired, [USER]);
+    assert.equal(db.table("cool_off")[0]?.is_active, false);
+    assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), null);
+  } finally {
+    restoreClock();
+  }
 
   db.seed("cool_off", [
     { id: "c2", user_id: USER, is_active: true, ends_at: "2026-12-26T08:00:00.000Z", starts_at: "2026-12-25T04:00:00.000Z" },
@@ -346,7 +387,13 @@ async function main() {
     db.table("parent_notifications").find((row) => row.id === "n3")?.hold_reason,
     null
   );
-  assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), null);
+  restoreClock = installTestClock(new Date("2026-12-25T10:00:00.000Z"));
+  try {
+    assert.equal(await loadActiveCoolOff(db as never, USER), null);
+    assert.equal(await ordinarySendBlocked(db as never, { userId: USER }), null);
+  } finally {
+    restoreClock();
+  }
 
   assert.equal(
     classifyCommunication({
@@ -422,10 +469,10 @@ async function main() {
   assert.match(prefs, /Receiving communications/);
   assert.match(prefs, /Sending communications/);
   assert.match(prefs, /Taking a break/);
-  assert.match(
-    prefs,
-    /if \(!res\.ok\) \{\s*const err = await res\.json\(\)\.catch\(\(\) => \(\{\}\)\);\s*showErrorToast\(\(err as \{ error\?: string \}\)\.error \?\? "Could not save this preference"\);\s*await reload\(\);\s*return;/
-  );
+  assert.match(prefs, /useSettingsSaveSection/);
+  assert.match(prefs, /delivery_window_enabled: draft\.delivery_window_enabled/);
+  assert.match(prefs, /Could not save communication preferences/);
+  assert.doesNotMatch(prefs, /saveUserSetting/);
   const sage = readFileSync(resolve("components/sage/sage-inbox.tsx"), "utf8");
   assert.match(sage, /SageBreakControl/);
   const sageBreak = readFileSync(resolve("components/sage/sage-break-control.tsx"), "utf8");
